@@ -20,21 +20,21 @@ namespace JimmyPaputto::test
 
 TEST(RtkMsgRoundTrip, RoverMode)
 {
-    jp_gnss_hat::msg::GnssConfig msg{};
+    jp_gnss_hat_msgs::msg::GnssConfig msg{};
     msg.rtk_mode = static_cast<uint8_t>(ERtkMode::Rover);
 
     const auto cfg = RtkBridge::fromMsg(msg);
     EXPECT_EQ(cfg.mode, ERtkMode::Rover);
     EXPECT_FALSE(cfg.base.has_value());
 
-    jp_gnss_hat::msg::GnssConfig out{};
+    jp_gnss_hat_msgs::msg::GnssConfig out{};
     RtkBridge::toMsg(cfg, out);
     EXPECT_EQ(out.rtk_mode, msg.rtk_mode);
 }
 
 TEST(RtkMsgRoundTrip, BaseSurveyIn)
 {
-    jp_gnss_hat::msg::GnssConfig original{};
+    jp_gnss_hat_msgs::msg::GnssConfig original{};
     original.rtk_mode = static_cast<uint8_t>(ERtkMode::Base);
     original.rtk_base_type = 0;
     original.rtk_min_observation_time_s = 120;
@@ -50,7 +50,7 @@ TEST(RtkMsgRoundTrip, BaseSurveyIn)
     EXPECT_EQ(si.minimumObservationTime_s, 120u);
     EXPECT_DOUBLE_EQ(si.requiredPositionAccuracy_m, 1.5);
 
-    jp_gnss_hat::msg::GnssConfig restored{};
+    jp_gnss_hat_msgs::msg::GnssConfig restored{};
     RtkBridge::toMsg(cfg, restored);
     EXPECT_EQ(restored.rtk_mode, original.rtk_mode);
     EXPECT_EQ(restored.rtk_base_type, original.rtk_base_type);
@@ -62,7 +62,7 @@ TEST(RtkMsgRoundTrip, BaseSurveyIn)
 
 TEST(RtkMsgRoundTrip, BaseFixedEcef)
 {
-    jp_gnss_hat::msg::GnssConfig original{};
+    jp_gnss_hat_msgs::msg::GnssConfig original{};
     original.rtk_mode = static_cast<uint8_t>(ERtkMode::Base);
     original.rtk_base_type = 1;
     original.rtk_ecef_x_m = 3856242.0;
@@ -88,7 +88,7 @@ TEST(RtkMsgRoundTrip, BaseFixedEcef)
     EXPECT_DOUBLE_EQ(ecef.z_m, 5021456.0);
     EXPECT_DOUBLE_EQ(fp.positionAccuracy_m, 0.01);
 
-    jp_gnss_hat::msg::GnssConfig restored{};
+    jp_gnss_hat_msgs::msg::GnssConfig restored{};
     RtkBridge::toMsg(cfg, restored);
     EXPECT_EQ(restored.rtk_base_type, 1);
     EXPECT_DOUBLE_EQ(restored.rtk_ecef_x_m, original.rtk_ecef_x_m);
@@ -100,7 +100,7 @@ TEST(RtkMsgRoundTrip, BaseFixedEcef)
 
 TEST(RtkMsgRoundTrip, BaseFixedLla)
 {
-    jp_gnss_hat::msg::GnssConfig original{};
+    jp_gnss_hat_msgs::msg::GnssConfig original{};
     original.rtk_mode = static_cast<uint8_t>(ERtkMode::Base);
     original.rtk_base_type = 2;
     original.rtk_lla_latitude_deg = 52.2297;
@@ -123,7 +123,7 @@ TEST(RtkMsgRoundTrip, BaseFixedLla)
     EXPECT_DOUBLE_EQ(lla.longitude_deg, 21.0122);
     EXPECT_DOUBLE_EQ(lla.height_m, 120.0);
 
-    jp_gnss_hat::msg::GnssConfig restored{};
+    jp_gnss_hat_msgs::msg::GnssConfig restored{};
     RtkBridge::toMsg(cfg, restored);
     EXPECT_EQ(restored.rtk_base_type, 2);
     EXPECT_DOUBLE_EQ(restored.rtk_lla_latitude_deg,
@@ -353,21 +353,21 @@ TEST(RtkYamlValidation, UnknownCorrectionsThrows)
 
 TEST(RtkMsgValidation, UnknownCorrectionsThrows)
 {
-    jp_gnss_hat::msg::GnssConfig msg{};
+    jp_gnss_hat_msgs::msg::GnssConfig msg{};
     msg.rtk_corrections = 2;
     EXPECT_THROW(RtkBridge::correctionsFromMsg(msg), std::runtime_error);
 }
 
 TEST(RtkMsgValidation, UnknownModeThrows)
 {
-    jp_gnss_hat::msg::GnssConfig msg{};
+    jp_gnss_hat_msgs::msg::GnssConfig msg{};
     msg.rtk_mode = 2;
     EXPECT_THROW(RtkBridge::fromMsg(msg), std::runtime_error);
 }
 
 TEST(RtkMsgValidation, UnknownBaseTypeThrows)
 {
-    jp_gnss_hat::msg::GnssConfig msg{};
+    jp_gnss_hat_msgs::msg::GnssConfig msg{};
     msg.rtk_mode = static_cast<uint8_t>(ERtkMode::Base);
     msg.rtk_base_type = 3;
     EXPECT_THROW(RtkBridge::fromMsg(msg), std::runtime_error);

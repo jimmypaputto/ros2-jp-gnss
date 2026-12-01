@@ -298,10 +298,10 @@ void fromMsgField(std::optional<T>& field, const bool has, const M& value)
         field = static_cast<T>(value);
 }
 
-jp_gnss_hat::msg::NavigationFilters navigationFiltersToMsg(
+jp_gnss_hat_msgs::msg::NavigationFilters navigationFiltersToMsg(
     const GnssConfig::NavigationFilters& f)
 {
-    jp_gnss_hat::msg::NavigationFilters m;
+    jp_gnss_hat_msgs::msg::NavigationFilters m;
     toMsgField(f.minSvs, m.has_min_svs, m.min_svs);
     toMsgField(f.maxSvs, m.has_max_svs, m.max_svs);
     toMsgField(f.minCno_dBHz, m.has_min_cno_dbhz, m.min_cno_dbhz);
@@ -319,7 +319,7 @@ jp_gnss_hat::msg::NavigationFilters navigationFiltersToMsg(
 // No has_* flag set means no filters, so clients unaware of this field keep
 // the receiver defaults.
 std::optional<GnssConfig::NavigationFilters> navigationFiltersFromMsg(
-    const jp_gnss_hat::msg::NavigationFilters& m)
+    const jp_gnss_hat_msgs::msg::NavigationFilters& m)
 {
     GnssConfig::NavigationFilters f{};
     fromMsgField(f.minSvs, m.has_min_svs, m.min_svs);
@@ -487,9 +487,9 @@ void Config::saveToYaml(const std::string& path) const
     writeFileAtomically(path, std::string(out.c_str()) + "\n");
 }
 
-jp_gnss_hat::msg::GnssConfig Config::toMsg() const
+jp_gnss_hat_msgs::msg::GnssConfig Config::toMsg() const
 {
-    jp_gnss_hat::msg::GnssConfig msg;
+    jp_gnss_hat_msgs::msg::GnssConfig msg;
     msg.measurement_rate_hz = gnssConfig_.measurementRate_Hz;
     msg.dynamic_model = static_cast<uint8_t>(gnssConfig_.dynamicModel);
     msg.publish_standard_topics = publishStandardTopics_;
@@ -519,7 +519,7 @@ jp_gnss_hat::msg::GnssConfig Config::toMsg() const
                 static_cast<uint8_t>(*gnssConfig_.geofencing->pioPinPolarity);
         for (const auto& gf : gnssConfig_.geofencing->geofences)
         {
-            jp_gnss_hat::msg::Geofence fence;
+            jp_gnss_hat_msgs::msg::Geofence fence;
             fence.lat = gf.lat;
             fence.lon = gf.lon;
             fence.radius = gf.radius;
@@ -539,7 +539,7 @@ jp_gnss_hat::msg::GnssConfig Config::toMsg() const
     return msg;
 }
 
-void Config::fromMsg(const jp_gnss_hat::msg::GnssConfig& msg)
+void Config::fromMsg(const jp_gnss_hat_msgs::msg::GnssConfig& msg)
 {
     GnssConfig config{};
     config.measurementRate_Hz = msg.measurement_rate_hz;
@@ -612,9 +612,9 @@ void Config::fromMsg(const jp_gnss_hat::msg::GnssConfig& msg)
     gnssConfig_ = config;
 }
 
-jp_gnss_hat::srv::GetGeofencingCfg::Response Config::toGeofencingResponse() const
+jp_gnss_hat_msgs::srv::GetGeofencingCfg::Response Config::toGeofencingResponse() const
 {
-    jp_gnss_hat::srv::GetGeofencingCfg::Response response{};
+    jp_gnss_hat_msgs::srv::GetGeofencingCfg::Response response{};
 
     const auto& geo = gnssConfig_.geofencing;
     if (!geo)
@@ -630,7 +630,7 @@ jp_gnss_hat::srv::GetGeofencingCfg::Response Config::toGeofencingResponse() cons
     response.confidence_level = geo->confidenceLevel;
     for (const auto& gf : geo->geofences)
     {
-        jp_gnss_hat::msg::Geofence fence;
+        jp_gnss_hat_msgs::msg::Geofence fence;
         fence.lat = gf.lat;
         fence.lon = gf.lon;
         fence.radius = gf.radius;

@@ -10,7 +10,8 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # Dependencies from package.xml (separate layer: code changes do not reinstall them).
 # tini -g forwards Ctrl+C / docker stop to the whole process group, so the node
 # gets SIGINT together with ros2 launch instead of a SIGTERM 5 s later.
-COPY package.xml /tmp/deps/jp_gnss_hat/package.xml
+COPY jp_gnss_hat_msgs/package.xml /tmp/deps/jp_gnss_hat_msgs/package.xml
+COPY jp_gnss_hat/package.xml /tmp/deps/jp_gnss_hat/package.xml
 RUN apt-get update \
  && apt-get install -y --no-install-recommends tini python3-venv \
  && rosdep update --rosdistro "${ROS_DISTRO}" \
@@ -23,10 +24,12 @@ RUN apt-get update \
 # current kernel (/dev/gpiochip4 there is only a symlink to gpiochip0). One image for both.
 # The web visualization (examples/visualization) is taken from the same gnsshat checkout,
 # so its version always matches the library.
-COPY . /tmp/src/jp_gnss_hat
+COPY jp_gnss_hat_msgs /tmp/src/jp_gnss_hat_msgs
+COPY jp_gnss_hat /tmp/src/jp_gnss_hat
 RUN source "/opt/ros/${ROS_DISTRO}/setup.bash" \
  && colcon --log-base /tmp/log build \
       --base-paths /tmp/src \
+      --packages-up-to jp_gnss_hat \
       --build-base /tmp/build \
       --install-base /opt/jp_gnss_hat \
       --merge-install \

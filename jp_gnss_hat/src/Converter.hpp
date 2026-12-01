@@ -18,9 +18,9 @@
 #include <sensor_msgs/msg/time_reference.hpp>
 #include <geometry_msgs/msg/twist_with_covariance_stamped.hpp>
 
-#include <jp_gnss_hat/msg/navigation.hpp>
-#include <jp_gnss_hat/msg/rf_block_spectrum.hpp>
-#include <jp_gnss_hat/msg/rtk_corrections.hpp>
+#include <jp_gnss_hat_msgs/msg/navigation.hpp>
+#include <jp_gnss_hat_msgs/msg/rf_block_spectrum.hpp>
+#include <jp_gnss_hat_msgs/msg/rtk_corrections.hpp>
 
 
 namespace JimmyPaputto
@@ -29,13 +29,13 @@ namespace JimmyPaputto
 class Converter
 {
 public:
-    // hatName goes into the custom messages (the visualization tells the HAT
-    // variant by it), frameId into the standard ones (a TF frame).
+    // frameId is the antenna TF frame in every header; hatName fills
+    // Navigation.hat_name.
     Converter(std::string hatName, std::string frameId,
         rclcpp::Clock::SharedPtr clock);
 
     // Not const: remembers the last published spectrum (see lastSpectrum_).
-    jp_gnss_hat::msg::Navigation toNavigation(const Navigation& navigation);
+    jp_gnss_hat_msgs::msg::Navigation toNavigation(const Navigation& navigation);
     sensor_msgs::msg::NavSatFix toNavSatFix(
         const Navigation& navigation) const;
     geometry_msgs::msg::TwistWithCovarianceStamped toTwist(
@@ -44,19 +44,19 @@ public:
         const PositionVelocityTime& pvt) const;
 
 private:
-    std_msgs::msg::Header makeHeader(const std::string& frameId) const;
+    std_msgs::msg::Header makeHeader() const;
 
-    static jp_gnss_hat::msg::PositionVelocityTime toPvt(
+    static jp_gnss_hat_msgs::msg::PositionVelocityTime toPvt(
         const PositionVelocityTime& pvt);
-    static jp_gnss_hat::msg::DilutionOverPrecision toDop(
+    static jp_gnss_hat_msgs::msg::DilutionOverPrecision toDop(
         const DilutionOverPrecision& dop);
-    static jp_gnss_hat::msg::GeofencingNav toGeofencingNav(
+    static jp_gnss_hat_msgs::msg::GeofencingNav toGeofencingNav(
         const Geofencing& geofencing);
-    static jp_gnss_hat::msg::RfBlock toRfBlock(
+    static jp_gnss_hat_msgs::msg::RfBlock toRfBlock(
         const RfBlock& rfBlock);
-    static jp_gnss_hat::msg::SatelliteInfo toSatelliteInfo(
+    static jp_gnss_hat_msgs::msg::SatelliteInfo toSatelliteInfo(
         const SatelliteInfo& sat);
-    static jp_gnss_hat::msg::RfBlockSpectrum toRfBlockSpectrum(
+    static jp_gnss_hat_msgs::msg::RfBlockSpectrum toRfBlockSpectrum(
         const RfBlockSpectrumData& spectrum);
 
     std::string hatName_;

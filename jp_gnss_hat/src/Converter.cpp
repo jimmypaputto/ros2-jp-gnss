@@ -20,18 +20,18 @@ Converter::Converter(std::string hatName, std::string frameId,
 {
 }
 
-std_msgs::msg::Header Converter::makeHeader(const std::string& frameId) const
+std_msgs::msg::Header Converter::makeHeader() const
 {
     std_msgs::msg::Header header;
     header.stamp = clock_->now();
-    header.frame_id = frameId;
+    header.frame_id = frameId_;
     return header;
 }
 
-jp_gnss_hat::msg::PositionVelocityTime Converter::toPvt(
+jp_gnss_hat_msgs::msg::PositionVelocityTime Converter::toPvt(
     const PositionVelocityTime& pvt)
 {
-    jp_gnss_hat::msg::PositionVelocityTime msg;
+    jp_gnss_hat_msgs::msg::PositionVelocityTime msg;
 
     msg.fix_quality = static_cast<uint8_t>(pvt.fixQuality);
     msg.fix_status  = static_cast<uint8_t>(pvt.fixStatus);
@@ -66,10 +66,10 @@ jp_gnss_hat::msg::PositionVelocityTime Converter::toPvt(
     return msg;
 }
 
-jp_gnss_hat::msg::DilutionOverPrecision Converter::toDop(
+jp_gnss_hat_msgs::msg::DilutionOverPrecision Converter::toDop(
     const DilutionOverPrecision& dop)
 {
-    jp_gnss_hat::msg::DilutionOverPrecision msg;
+    jp_gnss_hat_msgs::msg::DilutionOverPrecision msg;
 
     msg.geometric  = dop.geometric;
     msg.position   = dop.position;
@@ -82,10 +82,10 @@ jp_gnss_hat::msg::DilutionOverPrecision Converter::toDop(
     return msg;
 }
 
-jp_gnss_hat::msg::GeofencingNav Converter::toGeofencingNav(
+jp_gnss_hat_msgs::msg::GeofencingNav Converter::toGeofencingNav(
     const Geofencing& geofencing)
 {
-    jp_gnss_hat::msg::GeofencingNav msg;
+    jp_gnss_hat_msgs::msg::GeofencingNav msg;
 
     msg.itow = geofencing.nav.iTOW;
     msg.geofencing_status = static_cast<uint8_t>(
@@ -99,9 +99,9 @@ jp_gnss_hat::msg::GeofencingNav Converter::toGeofencingNav(
     return msg;
 }
 
-jp_gnss_hat::msg::RfBlock Converter::toRfBlock(const RfBlock& rfBlock)
+jp_gnss_hat_msgs::msg::RfBlock Converter::toRfBlock(const RfBlock& rfBlock)
 {
-    jp_gnss_hat::msg::RfBlock msg;
+    jp_gnss_hat_msgs::msg::RfBlock msg;
 
     msg.band           = rfBlock.id;
     msg.gnss_band      = static_cast<uint8_t>(rfBlock.gnssBand);
@@ -121,10 +121,10 @@ jp_gnss_hat::msg::RfBlock Converter::toRfBlock(const RfBlock& rfBlock)
     return msg;
 }
 
-jp_gnss_hat::msg::SatelliteInfo Converter::toSatelliteInfo(
+jp_gnss_hat_msgs::msg::SatelliteInfo Converter::toSatelliteInfo(
     const SatelliteInfo& sat)
 {
-    jp_gnss_hat::msg::SatelliteInfo msg;
+    jp_gnss_hat_msgs::msg::SatelliteInfo msg;
 
     msg.gnss_id     = static_cast<uint8_t>(sat.gnssId);
     msg.sv_id       = sat.svId;
@@ -141,10 +141,10 @@ jp_gnss_hat::msg::SatelliteInfo Converter::toSatelliteInfo(
     return msg;
 }
 
-jp_gnss_hat::msg::RfBlockSpectrum Converter::toRfBlockSpectrum(
+jp_gnss_hat_msgs::msg::RfBlockSpectrum Converter::toRfBlockSpectrum(
     const RfBlockSpectrumData& spectrum)
 {
-    jp_gnss_hat::msg::RfBlockSpectrum msg;
+    jp_gnss_hat_msgs::msg::RfBlockSpectrum msg;
 
     msg.id          = spectrum.id;
     msg.data        = spectrum.data;
@@ -172,12 +172,13 @@ bool sameSpectrum(const std::vector<RfBlockSpectrumData>& a,
 
 }  // namespace
 
-jp_gnss_hat::msg::Navigation Converter::toNavigation(
+jp_gnss_hat_msgs::msg::Navigation Converter::toNavigation(
     const Navigation& navigation)
 {
-    jp_gnss_hat::msg::Navigation msg;
+    jp_gnss_hat_msgs::msg::Navigation msg;
 
-    msg.header = makeHeader(hatName_);
+    msg.header = makeHeader();
+    msg.hat_name = hatName_;
     msg.pvt = toPvt(navigation.pvt);
     msg.dop = toDop(navigation.dop);
     msg.geofencing = toGeofencingNav(navigation.geofencing);
@@ -203,7 +204,7 @@ sensor_msgs::msg::NavSatFix Converter::toNavSatFix(
     const Navigation& navigation) const
 {
     sensor_msgs::msg::NavSatFix fix;
-    fix.header = makeHeader(frameId_);
+    fix.header = makeHeader();
     const auto& pvt = navigation.pvt;
 
     // Map fix_quality to NavSatStatus
@@ -299,7 +300,7 @@ geometry_msgs::msg::TwistWithCovarianceStamped Converter::toTwist(
     const PositionVelocityTime& pvt) const
 {
     geometry_msgs::msg::TwistWithCovarianceStamped twist;
-    twist.header = makeHeader(frameId_);
+    twist.header = makeHeader();
 
     // Decompose speed + heading into ENU linear velocity
     const double heading_rad = pvt.heading * M_PI / 180.0;
@@ -339,7 +340,7 @@ std::optional<sensor_msgs::msg::TimeReference> Converter::toTimeReference(
         return std::nullopt;
 
     sensor_msgs::msg::TimeReference timeRef;
-    timeRef.header = makeHeader(frameId_);
+    timeRef.header = makeHeader();
 
     struct tm t{};
     t.tm_year = pvt.date.year - 1900;

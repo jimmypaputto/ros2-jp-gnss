@@ -1,7 +1,7 @@
 # Jimmy Paputto 2026
 # Reconfigures the GNSS HAT. Optionally persists the new config to YAML.
 
-jp_gnss_hat/GnssConfig config
+GnssConfig config
 bool save_to_yaml
 
 ---

@@ -53,7 +53,7 @@ bool RtkBridge::initialize(const GnssConfig& config, IRtk* rtk,
     {
         base_ = rtk->base();
         corrections_ = corrections;
-        pub_ = node_.create_publisher<jp_gnss_hat::msg::RtkCorrections>(
+        pub_ = node_.create_publisher<jp_gnss_hat_msgs::msg::RtkCorrections>(
             correctionsTopic, 10);
         RCLCPP_INFO(node_.get_logger(),
             "RTK Base mode - publishing %s corrections",
@@ -68,7 +68,7 @@ bool RtkBridge::initialize(const GnssConfig& config, IRtk* rtk,
     else if (config.rtk->mode == ERtkMode::Rover && rtk->rover())
     {
         rover_ = rtk->rover();
-        sub_ = node_.create_subscription<jp_gnss_hat::msg::RtkCorrections>(
+        sub_ = node_.create_subscription<jp_gnss_hat_msgs::msg::RtkCorrections>(
             correctionsTopic, 10,
             std::bind(&RtkBridge::onCorrections, this, std::placeholders::_1));
         RCLCPP_INFO(node_.get_logger(),
@@ -100,13 +100,13 @@ void RtkBridge::pollAndPublish()
         ? base_->getTinyCorrections()
         : base_->getFullCorrections();
 
-    jp_gnss_hat::msg::RtkCorrections msg;
+    jp_gnss_hat_msgs::msg::RtkCorrections msg;
     msg.header.stamp = node_.now();
     msg.header.frame_id = frameId_;
 
     for (const auto& frame : frames)
     {
-        jp_gnss_hat::msg::Rtcm3Frame rtcm3Frame;
+        jp_gnss_hat_msgs::msg::Rtcm3Frame rtcm3Frame;
         rtcm3Frame.data.assign(frame.begin(), frame.end());
         msg.frames.push_back(std::move(rtcm3Frame));
     }
@@ -118,7 +118,7 @@ void RtkBridge::pollAndPublish()
 }
 
 void RtkBridge::onCorrections(
-    const jp_gnss_hat::msg::RtkCorrections::SharedPtr msg)
+    const jp_gnss_hat_msgs::msg::RtkCorrections::SharedPtr msg)
 {
     if (!rover_)
         return;
@@ -289,7 +289,7 @@ void RtkBridge::toYaml(YAML::Emitter& out, const RtkConfig& cfg,
     out << YAML::EndMap;
 }
 
-void RtkBridge::toMsg(const RtkConfig& cfg, jp_gnss_hat::msg::GnssConfig& msg)
+void RtkBridge::toMsg(const RtkConfig& cfg, jp_gnss_hat_msgs::msg::GnssConfig& msg)
 {
     msg.rtk_mode = static_cast<uint8_t>(cfg.mode);
     if (cfg.base)
@@ -330,7 +330,7 @@ void RtkBridge::toMsg(const RtkConfig& cfg, jp_gnss_hat::msg::GnssConfig& msg)
     }
 }
 
-RtkConfig RtkBridge::fromMsg(const jp_gnss_hat::msg::GnssConfig& msg)
+RtkConfig RtkBridge::fromMsg(const jp_gnss_hat_msgs::msg::GnssConfig& msg)
 {
     if (msg.rtk_mode > static_cast<uint8_t>(ERtkMode::Rover))
     {
@@ -385,7 +385,7 @@ RtkConfig RtkBridge::fromMsg(const jp_gnss_hat::msg::GnssConfig& msg)
 }
 
 ERtkCorrections RtkBridge::correctionsFromMsg(
-    const jp_gnss_hat::msg::GnssConfig& msg)
+    const jp_gnss_hat_msgs::msg::GnssConfig& msg)
 {
     if (msg.rtk_corrections > static_cast<uint8_t>(ERtkCorrections::Tiny))
     {

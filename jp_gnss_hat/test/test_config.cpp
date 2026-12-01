@@ -382,7 +382,7 @@ TEST(ConfigValidation, FailedLoadKeepsPreviousConfig)
 
 TEST(ConfigValidation, MsgWithFiveGeofencesThrows)
 {
-    jp_gnss_hat::msg::GnssConfig msg{};
+    jp_gnss_hat_msgs::msg::GnssConfig msg{};
     msg.geofencing_enabled = true;
     msg.geofences.resize(5);
     Config cfg;
@@ -391,7 +391,7 @@ TEST(ConfigValidation, MsgWithFiveGeofencesThrows)
 
 TEST(ConfigValidation, MsgWithInvalidPolarityThrows)
 {
-    jp_gnss_hat::msg::GnssConfig msg{};
+    jp_gnss_hat_msgs::msg::GnssConfig msg{};
     msg.timepulse_polarity = 2;
     Config cfg;
     EXPECT_THROW(cfg.fromMsg(msg), std::runtime_error);
@@ -406,7 +406,7 @@ TEST(ConfigValidation, MsgWithInvalidPolarityThrows)
 
 TEST(ConfigValidation, MsgWithInvalidRtkThrows)
 {
-    jp_gnss_hat::msg::GnssConfig msg{};
+    jp_gnss_hat_msgs::msg::GnssConfig msg{};
     msg.timepulse_polarity = 1;
     msg.rtk_enabled = true;
     msg.rtk_mode = static_cast<uint8_t>(ERtkMode::Base);

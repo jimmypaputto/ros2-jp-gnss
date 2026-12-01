@@ -16,11 +16,11 @@
 #include <sensor_msgs/msg/nav_sat_status.hpp>
 #include <sensor_msgs/msg/time_reference.hpp>
 
-#include <jp_gnss_hat/msg/navigation.hpp>
-#include <jp_gnss_hat/msg/rtk_corrections.hpp>
-#include <jp_gnss_hat/srv/get_geofencing_cfg.hpp>
-#include <jp_gnss_hat/srv/get_gnss_config.hpp>
-#include <jp_gnss_hat/srv/set_gnss_config.hpp>
+#include <jp_gnss_hat_msgs/msg/navigation.hpp>
+#include <jp_gnss_hat_msgs/msg/rtk_corrections.hpp>
+#include <jp_gnss_hat_msgs/srv/get_geofencing_cfg.hpp>
+#include <jp_gnss_hat_msgs/srv/get_gnss_config.hpp>
+#include <jp_gnss_hat_msgs/srv/set_gnss_config.hpp>
 
 #include "Config.hpp"
 #include "Converter.hpp"
@@ -52,14 +52,14 @@ private:
     void stopNavigationThread();
     void releaseResources();
     void onGetGeofencingCfg(
-        const jp_gnss_hat::srv::GetGeofencingCfg::Request::SharedPtr request,
-        jp_gnss_hat::srv::GetGeofencingCfg::Response::SharedPtr response);
+        const jp_gnss_hat_msgs::srv::GetGeofencingCfg::Request::SharedPtr request,
+        jp_gnss_hat_msgs::srv::GetGeofencingCfg::Response::SharedPtr response);
     void onGetGnssConfig(
-        const jp_gnss_hat::srv::GetGnssConfig::Request::SharedPtr request,
-        jp_gnss_hat::srv::GetGnssConfig::Response::SharedPtr response);
+        const jp_gnss_hat_msgs::srv::GetGnssConfig::Request::SharedPtr request,
+        jp_gnss_hat_msgs::srv::GetGnssConfig::Response::SharedPtr response);
     void onSetGnssConfig(
-        const jp_gnss_hat::srv::SetGnssConfig::Request::SharedPtr request,
-        jp_gnss_hat::srv::SetGnssConfig::Response::SharedPtr response);
+        const jp_gnss_hat_msgs::srv::SetGnssConfig::Request::SharedPtr request,
+        jp_gnss_hat_msgs::srv::SetGnssConfig::Response::SharedPtr response);
     std::string rollbackToActive();
     bool runTransition(std::uint8_t transitionId);
 
@@ -68,7 +68,7 @@ private:
     std::string hatName_;
     std::unique_ptr<Converter> converter_;
 
-    rclcpp_lifecycle::LifecyclePublisher<jp_gnss_hat::msg::Navigation>::SharedPtr
+    rclcpp_lifecycle::LifecyclePublisher<jp_gnss_hat_msgs::msg::Navigation>::SharedPtr
         navPublisher_;
     std::jthread navigationThread_;
 
@@ -81,12 +81,12 @@ private:
 
     std::unique_ptr<RtkBridge> rtk_;
 
-    rclcpp::Service<jp_gnss_hat::srv::GetGeofencingCfg>::SharedPtr
+    rclcpp::Service<jp_gnss_hat_msgs::srv::GetGeofencingCfg>::SharedPtr
         geofencingCfgService_;
 
-    rclcpp::Service<jp_gnss_hat::srv::GetGnssConfig>::SharedPtr
+    rclcpp::Service<jp_gnss_hat_msgs::srv::GetGnssConfig>::SharedPtr
         gnssConfigGetService_;
-    rclcpp::Service<jp_gnss_hat::srv::SetGnssConfig>::SharedPtr
+    rclcpp::Service<jp_gnss_hat_msgs::srv::SetGnssConfig>::SharedPtr
         gnssConfigSetService_;
     Config config_;
     std::string configPath_;

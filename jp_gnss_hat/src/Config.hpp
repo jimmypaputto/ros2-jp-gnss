@@ -13,8 +13,8 @@
 #include "Ntrip.hpp"
 #include "Rtk.hpp"
 
-#include <jp_gnss_hat/msg/gnss_config.hpp>
-#include <jp_gnss_hat/srv/get_geofencing_cfg.hpp>
+#include <jp_gnss_hat_msgs/msg/gnss_config.hpp>
+#include <jp_gnss_hat_msgs/srv/get_geofencing_cfg.hpp>
 
 
 namespace JimmyPaputto
@@ -28,10 +28,10 @@ public:
     void loadFromYaml(const std::string& path);
     void saveToYaml(const std::string& path) const;
 
-    jp_gnss_hat::msg::GnssConfig toMsg() const;
-    void fromMsg(const jp_gnss_hat::msg::GnssConfig& msg);
+    jp_gnss_hat_msgs::msg::GnssConfig toMsg() const;
+    void fromMsg(const jp_gnss_hat_msgs::msg::GnssConfig& msg);
 
-    jp_gnss_hat::srv::GetGeofencingCfg::Response toGeofencingResponse() const;
+    jp_gnss_hat_msgs::srv::GetGeofencingCfg::Response toGeofencingResponse() const;
 
     static std::string getDynamicModelName(EDynamicModel model);
     static std::string readNodeId(const std::string& path);
@@ -54,7 +54,7 @@ public:
     void nodeId(const std::string& value) { nodeId_ = value; }
 
     // From YAML only, like node_id: the TF frame of the antenna in the headers of
-    // the standard topics (/gps/*), e.g. for robot_localization's navsat_transform.
+    // all published messages, e.g. for robot_localization's navsat_transform.
     const std::string& frameId() const { return frameId_; }
     void frameId(const std::string& value) { frameId_ = value; }
 

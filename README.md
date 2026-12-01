@@ -1,6 +1,11 @@
 # ros2-jp-gnss
 
-ROS 2 package `jp_gnss_hat` — a Lifecycle Node wrapping the [jimmypaputto/gnsshat](https://github.com/jimmypaputto/gnsshat) driver library. Publishes full navigation data from Jimmy Paputto GNSS HATs on Raspberry Pi. Buy the HATs at [jimmypaputto.com](https://jimmypaputto.com).
+ROS 2 driver for Jimmy Paputto GNSS HATs on Raspberry Pi — a Lifecycle Node wrapping the [jimmypaputto/gnsshat](https://github.com/jimmypaputto/gnsshat) driver library. Buy the HATs at [jimmypaputto.com](https://jimmypaputto.com).
+
+| Package | Contents |
+|---------|----------|
+| [`jp_gnss_hat`](jp_gnss_hat) | The node (`gnss_node`), launch file, configs |
+| [`jp_gnss_hat_msgs`](jp_gnss_hat_msgs) | Its messages and services — all another machine needs to use the custom topics and services |
 
 ## Supported Hardware
 
@@ -35,7 +40,7 @@ Docker cannot configure the kernel, so these steps stay on the Pi:
 git clone https://github.com/jimmypaputto/ros2-jp-gnss.git
 cd ros2-jp-gnss/docker
 mkdir config
-cp ../config/gnss_config.yaml config/          # or a file from ../config/examples/
+cp ../jp_gnss_hat/config/gnss_config.yaml config/   # or a file from ../jp_gnss_hat/config/examples/
 sudo docker compose up -d
 ```
 
@@ -74,7 +79,12 @@ The container uses the host network, so the node is visible to ROS 2 on the LAN 
 
 - the same `ROS_DOMAIN_ID` — the container uses `0` unless started with `sudo ROS_DOMAIN_ID=<id> docker compose up -d`
 - the standard topics (`/gps/fix`, `/gps/vel`, `/gps/time_reference`) work with any ROS 2 installation
-- the custom topics and services (`/gnss/navigation`, `get_config`, ...) need the `jp_gnss_hat` message definitions, i.e. this package built on that machine
+- the custom topics and services (`/gnss/navigation`, `get_config`, ...) need only `jp_gnss_hat_msgs` there — no gnsshat, no hardware:
+
+  ```sh
+  cd ~/ros2-ws/src && git clone https://github.com/jimmypaputto/ros2-jp-gnss.git
+  cd ~/ros2-ws && colcon build --packages-select jp_gnss_hat_msgs && source install/setup.bash
+  ```
 
 The image runs Fast DDS over UDP only. Shared-memory transport between a container and the host fails silently (topics are listed but no data arrives), and at GNSS data rates UDP costs nothing.
 
@@ -136,7 +146,7 @@ cd ~/ros2-ws/src
 git clone https://github.com/jimmypaputto/ros2-jp-gnss.git
 cd ~/ros2-ws
 rosdep install --from-paths src --ignore-src -y
-colcon build --packages-select jp_gnss_hat
+colcon build --packages-up-to jp_gnss_hat
 source install/setup.bash
 ```
 
@@ -163,7 +173,7 @@ ros2 launch jp_gnss_hat gnss.launch.py config_file:=/path/to/config.yaml
 
 ## Configuration
 
-Single YAML file. Default installed at `<pkg_share>/config/gnss_config.yaml`. See `config/examples/` for RTK base, RTK rover, geofencing configs.
+Single YAML file. Default installed at `<pkg_share>/config/gnss_config.yaml`. See [`jp_gnss_hat/config/examples/`](jp_gnss_hat/config/examples) for RTK base, RTK rover, geofencing configs.
 
 The file is validated on load: a malformed section, an unknown value (polarity, RTK mode, base type, ...) or a missing required key fails `configure` with an error naming the offending key. Sections the connected HAT does not support (`geofencing` on the TIME HAT, `rtk` on anything but the RTK HAT) fail `configure` too — they are not ignored.
 
@@ -172,7 +182,7 @@ node_id: ""                    # multi-instance: changes node name and topic pre
 measurement_rate_hz: 1         # 1–25 Hz
 save_to_flash: false           # persist config to u-blox receiver flash
 publish_standard_topics: true  # publish /gps/fix, /gps/vel, /gps/time_reference
-frame_id: gnss_link            # TF frame of the antenna in the /gps/* headers
+frame_id: gnss_link            # TF frame of the antenna in all message headers
 dynamic_model: 2               # see table below
 
 timepulse:                     # optional — omit entire section to disable the pin
@@ -250,17 +260,17 @@ All publishers use QoS depth 10. All messages carry `std_msgs/Header` with times
 
 | Topic | Type | Condition |
 |-------|------|-----------|
-| `/gnss/navigation` | `jp_gnss_hat/Navigation` | Always |
+| `/gnss/navigation` | `jp_gnss_hat_msgs/Navigation` | Always |
 | `/gps/fix` | `sensor_msgs/NavSatFix` | `publish_standard_topics: true` |
 | `/gps/vel` | `geometry_msgs/TwistWithCovarianceStamped` | `publish_standard_topics: true` |
 | `/gps/time_reference` | `sensor_msgs/TimeReference` | `publish_standard_topics: true` AND valid UTC time and date |
-| `/gnss/rtk/corrections` | `jp_gnss_hat/RtkCorrections` | RTK base |
+| `/gnss/rtk/corrections` | `jp_gnss_hat_msgs/RtkCorrections` | RTK base |
 
 ### Subscribed
 
 | Topic | Type | Condition |
 |-------|------|-----------|
-| `/gnss/rtk/corrections` | `jp_gnss_hat/RtkCorrections` | RTK rover |
+| `/gnss/rtk/corrections` | `jp_gnss_hat_msgs/RtkCorrections` | RTK rover |
 
 ### Multi-Instance
 
@@ -290,7 +300,7 @@ Set `node_id` in YAML (e.g. `"rover"`). Custom topics and services get the ID in
 ```python
 import rclpy
 from rclpy.node import Node
-from jp_gnss_hat.srv import GetGnssConfig, SetGnssConfig
+from jp_gnss_hat_msgs.srv import GetGnssConfig, SetGnssConfig
 
 rclpy.init()
 node = Node('gnss_reconfigure')
@@ -312,9 +322,9 @@ print(future.result())
 From the shell, list every field you rely on. Here: a HAT without geofencing and RTK, rising-edge timepulse as in the shipped configs:
 
 ```sh
-ros2 service call /gnss/get_config jp_gnss_hat/srv/GetGnssConfig
+ros2 service call /gnss/get_config jp_gnss_hat_msgs/srv/GetGnssConfig
 
-ros2 service call /gnss/set_config jp_gnss_hat/srv/SetGnssConfig \
+ros2 service call /gnss/set_config jp_gnss_hat_msgs/srv/SetGnssConfig \
   "{config: {measurement_rate_hz: 5, dynamic_model: 4, publish_standard_topics: true, \
   timepulse_active: true, timepulse_frequency: 10, timepulse_pulse_width: 0.1, \
   timepulse_polarity: 1}, save_to_yaml: false}"
@@ -322,10 +332,13 @@ ros2 service call /gnss/set_config jp_gnss_hat/srv/SetGnssConfig \
 
 ## Messages
 
-### jp_gnss_hat/Navigation
+Since 2.0.0 all interfaces are in `jp_gnss_hat_msgs` (before: `jp_gnss_hat`), `Navigation` has `hat_name`, and every header carries the configured `frame_id` instead of the HAT name.
+
+### jp_gnss_hat_msgs/Navigation
 
 ```
 std_msgs/Header header
+string hat_name
 PositionVelocityTime pvt
 DilutionOverPrecision dop
 GeofencingNav geofencing
@@ -334,11 +347,11 @@ SatelliteInfo[] satellites
 RfBlockSpectrum[] rf_spectrum
 ```
 
-Single message per GNSS update. Contains PVT (UBX-NAV-PVT), DOP (UBX-NAV-DOP), per-satellite data (UBX-NAV-SAT), RF band diagnostics (UBX-MON-RF), geofencing state (UBX-NAV-GEOFENCE) and the RF spectrum (UBX-MON-SPAN).
+Single message per GNSS update. `header.frame_id` is `frame_id` from the config, `hat_name` the detected HAT variant (`L1 GNSS HAT`, `L1/L5 GNSS RTK HAT`, `L1/L5 GNSS TIME HAT`). Contains PVT (UBX-NAV-PVT), DOP (UBX-NAV-DOP), per-satellite data (UBX-NAV-SAT), RF band diagnostics (UBX-MON-RF), geofencing state (UBX-NAV-GEOFENCE) and the RF spectrum (UBX-MON-SPAN).
 
 The receiver refreshes the spectrum about once per second, so `rf_spectrum` is set only in the first message after a new spectrum and is empty in the others. Keep the last non-empty one if you need it between updates.
 
-### jp_gnss_hat/PositionVelocityTime
+### jp_gnss_hat_msgs/PositionVelocityTime
 
 | Field | Type | Unit |
 |-------|------|------|
@@ -358,11 +371,11 @@ The receiver refreshes the spectrum about once per second, so `rf_spectrum` is s
 | `date_year` | `uint16` | |
 | `date_valid` | `bool` | |
 
-### jp_gnss_hat/DilutionOverPrecision
+### jp_gnss_hat_msgs/DilutionOverPrecision
 
 All `float32`: `geometric`, `position`, `time`, `vertical`, `horizontal`, `northing`, `easting`.
 
-### jp_gnss_hat/SatelliteInfo
+### jp_gnss_hat_msgs/SatelliteInfo
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -375,7 +388,7 @@ All `float32`: `geometric`, `position`, `time`, `vertical`, `horizontal`, `north
 | `used_in_fix` | `bool` | |
 | `healthy`, `diff_corr`, `eph_avail`, `alm_avail` | `bool` | |
 
-### jp_gnss_hat/RfBlock
+### jp_gnss_hat_msgs/RfBlock
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -391,7 +404,7 @@ All `float32`: `geometric`, `position`, `time`, `vertical`, `horizontal`, `north
 | `ofs_i`, `ofs_q` | `int8` | I/Q offset |
 | `mag_i`, `mag_q` | `uint8` | I/Q magnitude |
 
-### jp_gnss_hat/RfBlockSpectrum
+### jp_gnss_hat_msgs/RfBlockSpectrum
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -400,7 +413,7 @@ All `float32`: `geometric`, `position`, `time`, `vertical`, `horizontal`, `north
 | `span` / `resolution` / `center_freq` | `uint32` | Hz |
 | `gain` | `uint8` | Receiver programmable gain, dB |
 
-### jp_gnss_hat/GeofencingNav
+### jp_gnss_hat_msgs/GeofencingNav
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -410,20 +423,20 @@ All `float32`: `geometric`, `position`, `time`, `vertical`, `horizontal`, `north
 | `combined_state` | `uint8` | 0=Unknown, 1=Inside, 2=Outside |
 | `geofences_status` | `uint8[4]` | per-fence: 0=Unknown, 1=Inside, 2=Outside |
 
-### jp_gnss_hat/RtkCorrections
+### jp_gnss_hat_msgs/RtkCorrections
 
 ```
 std_msgs/Header header
 Rtcm3Frame[] frames
 ```
 
-### jp_gnss_hat/Rtcm3Frame
+### jp_gnss_hat_msgs/Rtcm3Frame
 
 ```
 uint8[] data
 ```
 
-### jp_gnss_hat/GnssConfig
+### jp_gnss_hat_msgs/GnssConfig
 
 Flat message used by `GetGnssConfig` / `SetGnssConfig` services. Contains all config fields including timepulse, geofencing (with `Geofence[]` array), RTK parameters and `navigation_filters` (`NavigationFilters`). See `msg/GnssConfig.msg` for the full definition.
 
@@ -433,7 +446,7 @@ Flat message used by `GetGnssConfig` / `SetGnssConfig` services. Contains all co
 
 When `publish_standard_topics: true`:
 
-Their `header.frame_id` is `frame_id` from the config (default `gnss_link`) — a TF frame, so `robot_localization`'s `navsat_transform` and nav2 can place the antenna once you publish a transform to it, e.g. `ros2 run tf2_ros static_transform_publisher --frame-id base_link --child-frame-id gnss_link`. The custom `/gnss/...` messages keep the HAT name as `frame_id`.
+Their `header.frame_id` — like that of every message the node publishes — is `frame_id` from the config (default `gnss_link`): a TF frame, so `robot_localization`'s `navsat_transform` and nav2 can place the antenna once you publish a transform to it, e.g. `ros2 run tf2_ros static_transform_publisher --frame-id base_link --child-frame-id gnss_link`.
 
 | Source | Target | Notes |
 |--------|--------|-------|
@@ -503,12 +516,12 @@ The NTRIP settings come from the YAML file only. They are not part of `GnssConfi
 - System dependency: `libgpiod-dev`
 - gnsshat: `find_library(gnsshat)` + `find_path(jimmypaputto/GnssHat.hpp)` → fallback to `FetchContent` of the tag in `JP_GNSSHAT_GIT_TAG` from GitHub
   - the system install's version is read from `jimmypaputto/Version.hpp`; below `JP_GNSSHAT_GIT_TAG` (or with no `Version.hpp`) CMake prints a warning
-  - to move to a newer gnsshat release, change the single line `set(JP_GNSSHAT_GIT_TAG vX.Y.Z)` at the top of `CMakeLists.txt`. The same value sets the minimum version for the system install.
+  - to move to a newer gnsshat release, change the single line `set(JP_GNSSHAT_GIT_TAG vX.Y.Z)` at the top of `jp_gnss_hat/CMakeLists.txt`. The same value sets the minimum version for the system install.
 
 ```sh
 # Build
 source ~/ros2_jazzy/install/setup.bash
-colcon build --packages-select jp_gnss_hat
+colcon build --packages-up-to jp_gnss_hat
 
 # Test
 colcon test --packages-select jp_gnss_hat && colcon test-result --verbose

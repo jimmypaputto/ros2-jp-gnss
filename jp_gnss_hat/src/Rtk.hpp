@@ -15,8 +15,8 @@
 #include <rclcpp_lifecycle/lifecycle_node.hpp>
 #include <yaml-cpp/yaml.h>
 
-#include <jp_gnss_hat/msg/gnss_config.hpp>
-#include <jp_gnss_hat/msg/rtk_corrections.hpp>
+#include <jp_gnss_hat_msgs/msg/gnss_config.hpp>
+#include <jp_gnss_hat_msgs/msg/rtk_corrections.hpp>
 
 #include "Ntrip.hpp"
 
@@ -44,7 +44,7 @@ public:
         const std::optional<NtripConfig>& ntrip);
     void updatePosition(const PositionVelocityTime& pvt);
     void pollAndPublish();
-    void onCorrections(const jp_gnss_hat::msg::RtkCorrections::SharedPtr msg);
+    void onCorrections(const jp_gnss_hat_msgs::msg::RtkCorrections::SharedPtr msg);
 
     static RtkConfig fromYaml(const YAML::Node& rtkNode);
     static ERtkCorrections correctionsFromYaml(const YAML::Node& rtkNode);
@@ -52,10 +52,10 @@ public:
         ERtkCorrections corrections = ERtkCorrections::Full,
         const std::optional<NtripConfig>& ntrip = std::nullopt);
 
-    static void toMsg(const RtkConfig& cfg, jp_gnss_hat::msg::GnssConfig& msg);
-    static RtkConfig fromMsg(const jp_gnss_hat::msg::GnssConfig& msg);
+    static void toMsg(const RtkConfig& cfg, jp_gnss_hat_msgs::msg::GnssConfig& msg);
+    static RtkConfig fromMsg(const jp_gnss_hat_msgs::msg::GnssConfig& msg);
     static ERtkCorrections correctionsFromMsg(
-        const jp_gnss_hat::msg::GnssConfig& msg);
+        const jp_gnss_hat_msgs::msg::GnssConfig& msg);
     static const char* correctionsName(ERtkCorrections corrections);
 
 private:
@@ -65,8 +65,8 @@ private:
     IRover* rover_{nullptr};
     ERtkCorrections corrections_{ERtkCorrections::Full};
     rclcpp_lifecycle::LifecyclePublisher<
-        jp_gnss_hat::msg::RtkCorrections>::SharedPtr pub_;
-    rclcpp::Subscription<jp_gnss_hat::msg::RtkCorrections>::SharedPtr sub_;
+        jp_gnss_hat_msgs::msg::RtkCorrections>::SharedPtr pub_;
+    rclcpp::Subscription<jp_gnss_hat_msgs::msg::RtkCorrections>::SharedPtr sub_;
     std::vector<std::vector<uint8_t>> bufor_;
     std::unique_ptr<NtripRoverLink> ntripRover_;
     std::unique_ptr<NtripBaseLink> ntripBase_;

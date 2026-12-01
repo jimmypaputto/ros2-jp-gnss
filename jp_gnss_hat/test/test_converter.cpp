@@ -123,8 +123,8 @@ TEST_F(ConverterTest, NavigationPvtFields)
     const auto nav = makeNavigation();
     const auto msg = converter_->toNavigation(nav);
 
-    // The custom message keeps the HAT name: the visualization reads it.
-    EXPECT_EQ(msg.header.frame_id, "L1/L5 GNSS RTK HAT");
+    EXPECT_EQ(msg.header.frame_id, "gnss_frame");
+    EXPECT_EQ(msg.hat_name, "L1/L5 GNSS RTK HAT");
 
     EXPECT_EQ(msg.pvt.fix_quality,
               static_cast<uint8_t>(EFixQuality::GpsFix2D3D));

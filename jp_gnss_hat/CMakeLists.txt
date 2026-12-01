@@ -21,7 +21,7 @@ find_package(lifecycle_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
-find_package(rosidl_default_generators REQUIRED)
+find_package(jp_gnss_hat_msgs REQUIRED)
 find_package(yaml-cpp REQUIRED)
 find_package(ament_index_cpp REQUIRED)
 
@@ -66,26 +66,6 @@ else()
     set(GNSSHAT_FETCHED TRUE)
 endif()
 
-# Generate custom messages and services
-rosidl_generate_interfaces(${PROJECT_NAME}
-    "msg/Geofence.msg"
-    "msg/PositionVelocityTime.msg"
-    "msg/DilutionOverPrecision.msg"
-    "msg/SatelliteInfo.msg"
-    "msg/RfBlock.msg"
-    "msg/RfBlockSpectrum.msg"
-    "msg/GeofencingNav.msg"
-    "msg/Navigation.msg"
-    "msg/Rtcm3Frame.msg"
-    "msg/RtkCorrections.msg"
-    "msg/NavigationFilters.msg"
-    "msg/GnssConfig.msg"
-    "srv/GetGeofencingCfg.srv"
-    "srv/GetGnssConfig.srv"
-    "srv/SetGnssConfig.srv"
-    DEPENDENCIES std_msgs
-)
-
 add_executable(
     gnss_node
     src/Config.cpp
@@ -104,13 +84,9 @@ ament_target_dependencies(
     sensor_msgs
     geometry_msgs
     ament_index_cpp
+    jp_gnss_hat_msgs
 )
 target_link_libraries(gnss_node gnsshat yaml-cpp)
-
-# Link generated message headers to executable
-rosidl_get_typesupport_target(cpp_typesupport_target ${PROJECT_NAME}
-    rosidl_typesupport_cpp)
-target_link_libraries(gnss_node "${cpp_typesupport_target}")
 
 # ---- Unit tests ----
 if(BUILD_TESTING)
@@ -126,9 +102,9 @@ if(BUILD_TESTING)
     macro(jp_gnss_hat_add_test TARGET_NAME TEST_SOURCE)
         ament_add_gtest(${TARGET_NAME} ${TEST_SOURCE} ${JP_GNSS_LIB_SOURCES})
         ament_target_dependencies(${TARGET_NAME}
-            rclcpp rclcpp_lifecycle std_msgs sensor_msgs geometry_msgs)
-        target_link_libraries(${TARGET_NAME}
-            gnsshat yaml-cpp "${cpp_typesupport_target}")
+            rclcpp rclcpp_lifecycle std_msgs sensor_msgs geometry_msgs
+            jp_gnss_hat_msgs)
+        target_link_libraries(${TARGET_NAME} gnsshat yaml-cpp)
         target_compile_definitions(${TARGET_NAME} PRIVATE
             JP_GNSS_HAT_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
     endmacro()

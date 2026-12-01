@@ -20,7 +20,7 @@ bool geofencing_enabled
 uint8 geofencing_confidence_level     # 0=none, 1=68%, 2=95%, 3=99.7%, 4=99.99%, 5=99.9999%
 bool geofencing_has_pio_pin_polarity
 uint8 geofencing_pio_pin_polarity     # 0=LowMeansInside, 1=LowMeansOutside
-jp_gnss_hat/Geofence[] geofences
+Geofence[] geofences
 
 # RTK
 bool rtk_enabled
@@ -38,4 +38,4 @@ float64 rtk_position_accuracy_m
 uint8 rtk_corrections                 # base only: 0=full (MSM7), 1=tiny (MSM4)
 
 # Navigation filters (all has_* false = receiver defaults)
-jp_gnss_hat/NavigationFilters navigation_filters
+NavigationFilters navigation_filters

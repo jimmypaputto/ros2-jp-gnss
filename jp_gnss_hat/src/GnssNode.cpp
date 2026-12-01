@@ -25,19 +25,19 @@ GnssNode::GnssNode(const std::string& nodeId)
     declare_parameter<std::string>(
         "config_file", pkgShare + "/config/gnss_config.yaml");
 
-    geofencingCfgService_ = create_service<jp_gnss_hat::srv::GetGeofencingCfg>(
+    geofencingCfgService_ = create_service<jp_gnss_hat_msgs::srv::GetGeofencingCfg>(
         topics_.geofencingCfg,
         std::bind(&GnssNode::onGetGeofencingCfg, this,
             std::placeholders::_1, std::placeholders::_2)
     );
 
-    gnssConfigGetService_ = create_service<jp_gnss_hat::srv::GetGnssConfig>(
+    gnssConfigGetService_ = create_service<jp_gnss_hat_msgs::srv::GetGnssConfig>(
         topics_.getConfig,
         std::bind(&GnssNode::onGetGnssConfig, this,
             std::placeholders::_1, std::placeholders::_2)
     );
 
-    gnssConfigSetService_ = create_service<jp_gnss_hat::srv::SetGnssConfig>(
+    gnssConfigSetService_ = create_service<jp_gnss_hat_msgs::srv::SetGnssConfig>(
         topics_.setConfig,
         std::bind(&GnssNode::onSetGnssConfig, this,
             std::placeholders::_1, std::placeholders::_2)
@@ -137,7 +137,7 @@ GnssNode::CallbackReturn GnssNode::on_configure(
     converter_ = std::make_unique<Converter>(
         hatName_, config_.frameId(), get_clock());
 
-    navPublisher_ = create_publisher<jp_gnss_hat::msg::Navigation>(
+    navPublisher_ = create_publisher<jp_gnss_hat_msgs::msg::Navigation>(
         topics_.navigation, 10);
 
     if (config_.publishStandardTopics())
@@ -153,7 +153,7 @@ GnssNode::CallbackReturn GnssNode::on_configure(
 
     if (config_.gnssConfig().rtk.has_value())
     {
-        rtk_ = std::make_unique<RtkBridge>(*this, hatName_);
+        rtk_ = std::make_unique<RtkBridge>(*this, config_.frameId());
         const bool rtkInitialized = rtk_->initialize(
             config_.gnssConfig(),
             hat_->rtk(),
@@ -273,22 +273,22 @@ void GnssNode::navigationLoop(std::stop_token stopToken)
 }
 
 void GnssNode::onGetGeofencingCfg(
-    const jp_gnss_hat::srv::GetGeofencingCfg::Request::SharedPtr,
-    jp_gnss_hat::srv::GetGeofencingCfg::Response::SharedPtr response)
+    const jp_gnss_hat_msgs::srv::GetGeofencingCfg::Request::SharedPtr,
+    jp_gnss_hat_msgs::srv::GetGeofencingCfg::Response::SharedPtr response)
 {
     *response = config_.toGeofencingResponse();
 }
 
 void GnssNode::onGetGnssConfig(
-    const jp_gnss_hat::srv::GetGnssConfig::Request::SharedPtr,
-    jp_gnss_hat::srv::GetGnssConfig::Response::SharedPtr response)
+    const jp_gnss_hat_msgs::srv::GetGnssConfig::Request::SharedPtr,
+    jp_gnss_hat_msgs::srv::GetGnssConfig::Response::SharedPtr response)
 {
     response->config = config_.toMsg();
 }
 
 void GnssNode::onSetGnssConfig(
-    const jp_gnss_hat::srv::SetGnssConfig::Request::SharedPtr request,
-    jp_gnss_hat::srv::SetGnssConfig::Response::SharedPtr response)
+    const jp_gnss_hat_msgs::srv::SetGnssConfig::Request::SharedPtr request,
+    jp_gnss_hat_msgs::srv::SetGnssConfig::Response::SharedPtr response)
 {
     Config newConfig;
     try
