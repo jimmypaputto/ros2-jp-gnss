@@ -13,4 +13,6 @@ except OSError:
 ' "${config}")
 
 cd /opt/jp_gnss_hat/visualization
+# No TTY in the container: without this, stdout is block-buffered and `docker logs` stays empty.
+export PYTHONUNBUFFERED=1
 exec venv/bin/python app.py ros2 ${node_id:+"${node_id}"}
