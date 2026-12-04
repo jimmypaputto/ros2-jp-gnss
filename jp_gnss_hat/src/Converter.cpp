@@ -5,6 +5,7 @@
 #include "Converter.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <utility>
 
@@ -33,6 +34,8 @@ jp_gnss_hat_msgs::msg::PositionVelocityTime Converter::toPvt(
 {
     jp_gnss_hat_msgs::msg::PositionVelocityTime msg;
 
+    msg.itow = pvt.iTOW;
+
     msg.fix_quality = static_cast<uint8_t>(pvt.fixQuality);
     msg.fix_status  = static_cast<uint8_t>(pvt.fixStatus);
     msg.fix_type    = static_cast<uint8_t>(pvt.fixType);
@@ -55,6 +58,7 @@ jp_gnss_hat_msgs::msg::PositionVelocityTime Converter::toPvt(
     msg.utc_hours    = pvt.utc.hh;
     msg.utc_minutes  = pvt.utc.mm;
     msg.utc_seconds  = pvt.utc.ss;
+    msg.utc_nano     = pvt.utc.nano;
     msg.utc_valid    = pvt.utc.valid;
     msg.utc_accuracy = pvt.utc.accuracy;
 
@@ -71,6 +75,7 @@ jp_gnss_hat_msgs::msg::DilutionOverPrecision Converter::toDop(
 {
     jp_gnss_hat_msgs::msg::DilutionOverPrecision msg;
 
+    msg.itow       = dop.iTOW;
     msg.geometric  = dop.geometric;
     msg.position   = dop.position;
     msg.time       = dop.time;
@@ -349,10 +354,17 @@ std::optional<sensor_msgs::msg::TimeReference> Converter::toTimeReference(
     t.tm_hour = pvt.utc.hh;
     t.tm_min  = pvt.utc.mm;
     t.tm_sec  = pvt.utc.ss;
-    const time_t epoch = timegm(&t);
 
-    timeRef.time_ref.sec = static_cast<int32_t>(epoch);
-    timeRef.time_ref.nanosec = 0u;
+    // NAV-PVT gives hh:mm:ss of the nominal epoch and the exact time as a
+    // signed nano from it: an epoch at the top of a second has a nano a
+    // little below zero and lies in the second before ss.
+    using std::chrono::nanoseconds;
+    using std::chrono::seconds;
+    const nanoseconds epoch = seconds(timegm(&t)) + nanoseconds(pvt.utc.nano);
+    const auto epochSecond = std::chrono::floor<seconds>(epoch);
+    timeRef.time_ref.sec = static_cast<int32_t>(epochSecond.count());
+    timeRef.time_ref.nanosec =
+        static_cast<uint32_t>((epoch - epochSecond).count());
     timeRef.source = "gnss";
 
     return timeRef;

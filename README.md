@@ -150,7 +150,7 @@ colcon build --packages-up-to jp_gnss_hat
 source install/setup.bash
 ```
 
-The [gnsshat](https://github.com/jimmypaputto/gnsshat) library is taken from the system if installed (e.g. `sudo make install` in gnsshat → `/usr/local`). Otherwise CMake `FetchContent` fetches it from GitHub. Supported gnsshat release: `v2.0.2`.
+The [gnsshat](https://github.com/jimmypaputto/gnsshat) library is taken from the system if installed (e.g. `sudo make install` in gnsshat → `/usr/local`). Otherwise CMake `FetchContent` fetches it from GitHub. Supported gnsshat release: `v2.1.0`.
 
 ## Quick Start
 
@@ -355,6 +355,7 @@ The receiver refreshes the spectrum about once per second, so `rf_spectrum` is s
 
 | Field | Type | Unit |
 |-------|------|------|
+| `itow` | `uint32` | GPS time of week of the epoch, ms |
 | `fix_quality` | `uint8` | 0=Invalid, 1=GPS, 2=DGNSS, 3=PPS, 4=FixedRTK, 5=FloatRTK, 6=DR |
 | `fix_status` | `uint8` | 0=Void, 1=Active |
 | `fix_type` | `uint8` | 0=NoFix, 1=DR, 2=2D, 3=3D, 4=GNSS+DR, 5=TimeOnly |
@@ -364,7 +365,8 @@ The receiver refreshes the spectrum about once per second, so `rf_spectrum` is s
 | `heading` / `heading_accuracy` | `float32` | degrees |
 | `horizontal_accuracy` / `vertical_accuracy` | `float32` | m |
 | `visible_satellites` | `uint8` | count |
-| `utc_hours`, `utc_minutes`, `utc_seconds` | `uint8` | |
+| `utc_hours`, `utc_minutes`, `utc_seconds` | `uint8` | seconds 0–60 |
+| `utc_nano` | `int32` | ns, signed: the epoch is hh:mm:ss + `utc_nano` |
 | `utc_valid` | `bool` | |
 | `utc_accuracy` | `int32` | ns |
 | `date_day`, `date_month` | `uint8` | |
@@ -373,7 +375,7 @@ The receiver refreshes the spectrum about once per second, so `rf_spectrum` is s
 
 ### jp_gnss_hat_msgs/DilutionOverPrecision
 
-All `float32`: `geometric`, `position`, `time`, `vertical`, `horizontal`, `northing`, `easting`.
+`itow` (`uint32`, GPS time of week of the epoch, ms) and, all `float32`: `geometric`, `position`, `time`, `vertical`, `horizontal`, `northing`, `easting`.
 
 ### jp_gnss_hat_msgs/SatelliteInfo
 
@@ -455,7 +457,7 @@ Their `header.frame_id` — like that of every message the node publishes — is
 | PVT fix_quality, fix_status | `NavSatFix.status` | Invalid→NO_FIX, GPS/PPS/DR→FIX, DGNSS→SBAS_FIX, RTK→GBAS_FIX; `fix_status` Void (gnssFixOK clear, e.g. outside the `navigation_filters` masks)→NO_FIX |
 | Satellites with `used_in_fix` | `NavSatFix.status.service` | GPS/Galileo/GLONASS/BeiDou flags |
 | PVT speed + heading | `TwistWithCovarianceStamped` | Decomposed to ENU: vx=speed×sin(heading), vy=speed×cos(heading); variance speed_accuracy². vz and angular velocity are not measured: variance 99 |
-| PVT UTC time/date | `TimeReference` | Published only when both `utc_valid` and `date_valid` are true |
+| PVT UTC time/date | `TimeReference` | `time_ref` = date + hh:mm:ss + `utc_nano`, to the nanosecond; published only when both `utc_valid` and `date_valid` are true |
 
 ## Lifecycle
 

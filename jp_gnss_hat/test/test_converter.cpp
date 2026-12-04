@@ -36,6 +36,7 @@ protected:
     {
         Navigation nav;
 
+        nav.pvt.iTOW = 52245400;
         nav.pvt.fixQuality = EFixQuality::GpsFix2D3D;
         nav.pvt.fixStatus = EFixStatus::Active;
         nav.pvt.fixType = EFixType::Fix3D;
@@ -50,10 +51,11 @@ protected:
         nav.pvt.horizontalAccuracy = 1.5f;  // m
         nav.pvt.verticalAccuracy = 2.0f;    // m
         nav.pvt.visibleSatellites = 12;
-        nav.pvt.utc = {.hh = 14, .mm = 30, .ss = 45,
+        nav.pvt.utc = {.hh = 14, .mm = 30, .ss = 45, .nano = 400'000'123,
                        .valid = true, .accuracy = 20};
         nav.pvt.date = {.day = 15, .month = 3, .year = 2026, .valid = true};
 
+        nav.dop.iTOW = 52245400;
         nav.dop.geometric = 1.2f;
         nav.dop.position = 1.1f;
         nav.dop.time = 0.9f;
@@ -126,6 +128,7 @@ TEST_F(ConverterTest, NavigationPvtFields)
     EXPECT_EQ(msg.header.frame_id, "gnss_frame");
     EXPECT_EQ(msg.hat_name, "L1/L5 GNSS RTK HAT");
 
+    EXPECT_EQ(msg.pvt.itow, 52245400u);
     EXPECT_EQ(msg.pvt.fix_quality,
               static_cast<uint8_t>(EFixQuality::GpsFix2D3D));
     EXPECT_EQ(msg.pvt.fix_status,
@@ -142,6 +145,7 @@ TEST_F(ConverterTest, NavigationPvtFields)
     EXPECT_EQ(msg.pvt.utc_hours, 14);
     EXPECT_EQ(msg.pvt.utc_minutes, 30);
     EXPECT_EQ(msg.pvt.utc_seconds, 45);
+    EXPECT_EQ(msg.pvt.utc_nano, 400'000'123);
     EXPECT_TRUE(msg.pvt.utc_valid);
 }
 
@@ -150,6 +154,7 @@ TEST_F(ConverterTest, NavigationDopFields)
     const auto nav = makeNavigation();
     const auto msg = converter_->toNavigation(nav);
 
+    EXPECT_EQ(msg.dop.itow, 52245400u);
     EXPECT_FLOAT_EQ(msg.dop.geometric, 1.2f);
     EXPECT_FLOAT_EQ(msg.dop.position, 1.1f);
     EXPECT_FLOAT_EQ(msg.dop.time, 0.9f);
@@ -396,10 +401,24 @@ TEST_F(ConverterTest, TimeReferenceValid)
 
     ASSERT_TRUE(timeRef.has_value());
     EXPECT_EQ(timeRef->header.frame_id, "gnss_frame");
-    // 2026-03-15 14:30:45 UTC
+    // 2026-03-15 14:30:45.400000123 UTC
     EXPECT_EQ(timeRef->time_ref.sec, 1773585045);
-    EXPECT_EQ(timeRef->time_ref.nanosec, 0u);
+    EXPECT_EQ(timeRef->time_ref.nanosec, 400'000'123u);
     EXPECT_EQ(timeRef->source, "gnss");
+}
+
+// The receiver reports the epoch at the top of a second as that second with
+// a nano slightly below zero.
+TEST_F(ConverterTest, TimeReferenceNegativeNanoIsBeforeTheSecond)
+{
+    auto nav = makeNavigation();
+    nav.pvt.utc.nano = -464'245;
+
+    const auto timeRef = converter_->toTimeReference(nav.pvt);
+
+    ASSERT_TRUE(timeRef.has_value());
+    EXPECT_EQ(timeRef->time_ref.sec, 1773585044);
+    EXPECT_EQ(timeRef->time_ref.nanosec, 999'535'755u);
 }
 
 TEST_F(ConverterTest, TimeReferenceSkippedWithoutValidDate)

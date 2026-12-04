@@ -1,5 +1,7 @@
 # Jimmy Paputto 2026
 
+uint32 itow              # GPS time of week of the navigation epoch (ms)
+
 # Fix information
 uint8 fix_quality        # 0=Invalid, 1=GPS 2D/3D, 2=DGNSS, 3=PPS, 4=FixedRTK, 5=FloatRTK, 6=DeadReckoning
 uint8 fix_status         # 0=Void, 1=Active
@@ -27,7 +29,8 @@ uint8 visible_satellites
 # UTC Time
 uint8  utc_hours
 uint8  utc_minutes
-uint8  utc_seconds
+uint8  utc_seconds       # 0-60
+int32  utc_nano          # ns, signed: the epoch is hh:mm:ss + utc_nano
 bool   utc_valid
 int32  utc_accuracy      # ns
 
