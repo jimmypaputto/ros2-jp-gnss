@@ -225,7 +225,7 @@ rtk:                           # optional — omit to disable
     type: survey_in            # required: "survey_in", "fixed_ecef", or "fixed_lla"
     min_observation_time_s: 120
     required_accuracy_m: 50.0
-    corrections: full          # "full" (MSM7, default) or "tiny" (MSM4)
+    corrections: full          # MSM set the receiver sends: "full" (MSM7, default) or "tiny" (MSM4)
     # fixed_ecef: x_m, y_m, z_m (required), position_accuracy_m (default 0.01)
     # fixed_lla: latitude_deg, longitude_deg, height_m (required), position_accuracy_m (default 0.01)
   ntrip:                       # optional — NTRIP caster, see RTK below
@@ -432,6 +432,8 @@ std_msgs/Header header
 Rtcm3Frame[] frames
 ```
 
+One message is one epoch of the base: its MSM frames, with 1005 and 1230 when the receiver sent them in that epoch.
+
 ### jp_gnss_hat_msgs/Rtcm3Frame
 
 ```
@@ -464,12 +466,12 @@ Their `header.frame_id` — like that of every message the node publishes — is
 | Transition | Action |
 |------------|--------|
 | `configure` | `IGnssHat::create()`, soft reset, load YAML (or pending config), `hat->start()`, create publishers, init RTK bridge and NTRIP link |
-| `activate` | Start `std::jthread` running `navigationLoop()` — blocks on `hat->waitAndGetFreshNavigation(stop_token)` |
-| `deactivate` | `request_stop()` + `join()` on navigation thread — the stop token ends the wait at once, without waiting for the next epoch |
+| `activate` | Start `std::jthread` running `navigationLoop()` — blocks on `hat->waitAndGetFreshNavigation(stop_token)`; on an RTK base also the corrections thread, blocking on `hat->waitAndGetFreshCorrections(stop_token)` |
+| `deactivate` | `request_stop()` + `join()` on both threads — the stop token ends the wait at once, without waiting for the next epoch |
 | `cleanup` | Reset all publishers, converter, RTK bridge (closes the NTRIP connection), HAT pointer |
 | `shutdown` | Defensive cleanup from any state |
 
-Auto-transition in `Main.cpp` uses `MultiThreadedExecutor`. On `SIGINT`/`SIGTERM` rclcpp shuts the context down and the executor exits. No lifecycle transition can run after that, so `on_deactivate`/`on_cleanup` are not called: the node destructor stops the navigation thread and releases the HAT instead.
+Auto-transition in `Main.cpp` uses `MultiThreadedExecutor`. On `SIGINT`/`SIGTERM` rclcpp shuts the context down and the executor exits. No lifecycle transition can run after that, so `on_deactivate`/`on_cleanup` are not called: the node destructor stops the threads and releases the HAT instead.
 
 Manual control:
 
@@ -484,12 +486,12 @@ ros2 lifecycle set /jp_gnss_hat cleanup
 
 NEO-F9P only. Corrections flow over `/gnss/rtk/corrections` (`RtkCorrections` message — vector of raw RTCM3 frames). DDS handles discovery and transport between base and rover nodes.
 
-**Base** — every navigation cycle fetches one RTCM3 set from `hat->rtk()->base()` and publishes the frames. `rtk.base.corrections` (GnssConfig `rtk_corrections`) picks the set:
+**Base** — a thread of its own waits on `hat->waitAndGetFreshCorrections()` and publishes every complete epoch of the base as one `RtkCorrections` message: the MSM messages of the chosen set (the receiver sends only that set) plus 1005 and 1230 when they come. Nothing is published until the base starts sending, e.g. before survey-in ends. `rtk.base.corrections` (GnssConfig `rtk_corrections`, gnsshat `RtkConfig::corrections`) picks the set:
 
-| Value | gnsshat call | RTCM3 messages |
-|-------|--------------|----------------|
-| `full` (default, `0`) | `getFullCorrections()` | MSM7: 1005, 1077, 1087, 1097, 1127, 1230 |
-| `tiny` (`1`) | `getTinyCorrections()` | MSM4: 1005, 1074, 1084, 1094, 1124, 1230 — less bandwidth, lower observation resolution |
+| Value | RTCM3 messages |
+|-------|----------------|
+| `full` (default, `0`) | MSM7: 1077, 1087, 1097, 1127 |
+| `tiny` (`1`) | MSM4: 1074, 1084, 1094, 1124 — less bandwidth, lower observation resolution |
 
 Three position modes:
 
@@ -506,7 +508,7 @@ Three position modes:
 `rtk.ntrip` connects the node to an NTRIP caster through the NTRIP 2.0 client and server built into gnsshat — no other ROS package or node is needed. The RTK mode picks the direction:
 
 - **Rover** (`NtripClient`) — receives corrections from the caster. Until the first connection succeeds it retries every 1 s, doubling up to 30 s; after that the client reconnects by itself. The RTCM3 frames of one burst (one epoch) go to the receiver together, once the stream pauses for 100 ms. Every `gga_interval_s` seconds the current fix is sent to the caster as GGA, which VRS and nearest-base mountpoints need; nothing is sent before the first fix.
-- **Base** (`NtripServer`, HTTP POST) — sends each RTCM3 set it publishes on `/gnss/rtk/corrections` (`full` or `tiny`) to the mountpoint and reconnects with the same backoff. A set the caster has not taken yet is replaced by the newer one. `gga_interval_s` is ignored.
+- **Base** (`NtripServer`, HTTP POST) — sends each epoch it publishes on `/gnss/rtk/corrections` to the mountpoint and reconnects with the same backoff. An epoch the caster has not taken yet is replaced by the newer one. `gga_interval_s` is ignored.
 
 Both connect in the background, so `configure` does not wait for the network, and `/gnss/rtk/corrections` keeps working alongside. A base's mountpoint serves any NTRIP client, including ROS packages such as `ntrip_client`.
 

@@ -49,7 +49,7 @@ public:
 private:
     void sendNavigation(const Navigation& navigation);
     void navigationLoop(std::stop_token stopToken);
-    void stopNavigationThread();
+    void stopThreads();
     void releaseResources();
     void onGetGeofencingCfg(
         const jp_gnss_hat_msgs::srv::GetGeofencingCfg::Request::SharedPtr request,

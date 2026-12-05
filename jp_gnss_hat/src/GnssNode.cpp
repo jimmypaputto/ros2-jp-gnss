@@ -156,7 +156,7 @@ GnssNode::CallbackReturn GnssNode::on_configure(
         rtk_ = std::make_unique<RtkBridge>(*this, config_.frameId());
         const bool rtkInitialized = rtk_->initialize(
             config_.gnssConfig(),
-            hat_->rtk(),
+            *hat_,
             topics_.rtkCorrections,
             config_.ntrip()
         );
@@ -175,6 +175,8 @@ GnssNode::CallbackReturn GnssNode::on_activate(
     navigationThread_ = std::jthread([this](std::stop_token token) {
         navigationLoop(token);
     });
+    if (rtk_)
+        rtk_->startCorrectionsThread();
 
     RCLCPP_INFO(get_logger(), "GNSS node activated");
     return CallbackReturn::SUCCESS;
@@ -183,7 +185,7 @@ GnssNode::CallbackReturn GnssNode::on_activate(
 GnssNode::CallbackReturn GnssNode::on_deactivate(
     const rclcpp_lifecycle::State& state)
 {
-    stopNavigationThread();
+    stopThreads();
 
     LifecycleNode::on_deactivate(state);
 
@@ -209,20 +211,23 @@ GnssNode::CallbackReturn GnssNode::on_shutdown(
     return CallbackReturn::SUCCESS;
 }
 
-void GnssNode::stopNavigationThread()
+void GnssNode::stopThreads()
 {
-    if (!navigationThread_.joinable())
-        return;
+    if (navigationThread_.joinable())
+    {
+        navigationThread_.request_stop();
+        navigationThread_.join();
+    }
 
-    navigationThread_.request_stop();
-    navigationThread_.join();
+    if (rtk_)
+        rtk_->stopCorrectionsThread();
 }
 
-// The navigation thread uses everything released below, so it goes first.
-// Safe to call again: everything is already released then.
+// The navigation and corrections threads use everything released below, so
+// they go first. Safe to call again: everything is already released then.
 void GnssNode::releaseResources()
 {
-    stopNavigationThread();
+    stopThreads();
 
     RCLCPP_DEBUG(get_logger(), "Releasing RTK bridge and publishers");
     rtk_.reset();
@@ -264,10 +269,7 @@ void GnssNode::navigationLoop(std::stop_token stopToken)
         sendNavigation(*navigation);
 
         if (rtk_)
-        {
             rtk_->updatePosition(navigation->pvt);
-            rtk_->pollAndPublish();
-        }
     }
 }
 

@@ -7,7 +7,9 @@
 
 #include <memory>
 #include <optional>
+#include <stop_token>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <jimmypaputto/GnssHat.hpp>
@@ -30,11 +32,14 @@ public:
     RtkBridge(rclcpp_lifecycle::LifecycleNode& node, const std::string& frameId);
     ~RtkBridge();
 
-    bool initialize(const GnssConfig& config, IRtk* rtk,
+    bool initialize(const GnssConfig& config, IGnssHat& hat,
         const std::string& correctionsTopic,
         const std::optional<NtripConfig>& ntrip);
     void updatePosition(const PositionVelocityTime& pvt);
-    void pollAndPublish();
+    // A base publishes every epoch of its corrections from its own thread
+    // while the node is active; on a rover these do nothing.
+    void startCorrectionsThread();
+    void stopCorrectionsThread();
     void onCorrections(const jp_gnss_hat_msgs::msg::RtkCorrections::SharedPtr msg);
 
     static RtkConfig fromYaml(const YAML::Node& rtkNode);
@@ -46,16 +51,20 @@ public:
     static const char* correctionsName(ERtkCorrections corrections);
 
 private:
+    void publishCorrections(std::stop_token stopToken);
+
     rclcpp_lifecycle::LifecycleNode& node_;
     std::string frameId_;
-    IBase* base_{nullptr};
+    IGnssHat* hat_{nullptr};
     IRover* rover_{nullptr};
+    // Only a base has a publisher.
     rclcpp_lifecycle::LifecyclePublisher<
         jp_gnss_hat_msgs::msg::RtkCorrections>::SharedPtr pub_;
     rclcpp::Subscription<jp_gnss_hat_msgs::msg::RtkCorrections>::SharedPtr sub_;
     std::vector<std::vector<uint8_t>> bufor_;
     std::unique_ptr<NtripRoverLink> ntripRover_;
     std::unique_ptr<NtripBaseLink> ntripBase_;
+    std::jthread correctionsThread_;
 };
 
 }  // JimmyPaputto

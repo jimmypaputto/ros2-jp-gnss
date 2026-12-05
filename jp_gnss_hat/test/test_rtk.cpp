@@ -2,12 +2,18 @@
  * Jimmy Paputto 2026
  */
 
+#include <chrono>
+#include <condition_variable>
+#include <deque>
+#include <mutex>
 #include <sstream>
 #include <stdexcept>
 #include <string>
 #include <variant>
 
 #include <gtest/gtest.h>
+#include <rclcpp/rclcpp.hpp>
+#include <rclcpp_lifecycle/lifecycle_node.hpp>
 #include <yaml-cpp/yaml.h>
 
 #include "../src/Rtk.hpp"
@@ -392,6 +398,234 @@ TEST(RtkMsgValidation, UnknownBaseTypeThrows)
     msg.rtk_mode = static_cast<uint8_t>(ERtkMode::Base);
     msg.rtk_base_type = 3;
     EXPECT_THROW(RtkBridge::fromMsg(msg), std::runtime_error);
+}
+
+
+// --- corrections thread of a base ---
+
+using Epoch = std::vector<std::vector<uint8_t>>;
+
+class FakeBase final : public IBase
+{
+public:
+    Epoch getCorrections() override { return {}; }
+    std::vector<uint8_t> getRtcm3Frame(const uint16_t) override { return {}; }
+};
+
+class FakeRover final : public IRover
+{
+public:
+    void applyCorrections(const Epoch&) override {}
+};
+
+class FakeRtk final : public IRtk
+{
+public:
+    explicit FakeRtk(const ERtkMode mode) : mode_(mode) {}
+
+    IBase* base() override { return mode_ == ERtkMode::Base ? &base_ : nullptr; }
+    IRover* rover() override { return mode_ == ERtkMode::Rover ? &rover_ : nullptr; }
+
+private:
+    ERtkMode mode_;
+    FakeBase base_;
+    FakeRover rover_;
+};
+
+// Hands out the epochs given to push() one by one, as gnsshat hands out each
+// whole epoch of the base once; waits like gnsshat until the stop token.
+class FakeHat final : public IGnssHat
+{
+public:
+    explicit FakeHat(const ERtkMode mode) : rtk_(mode) {}
+
+    void push(const Epoch& epoch)
+    {
+        std::lock_guard lock(mutex_);
+        epochs_.push_back(epoch);
+        changed_.notify_all();
+    }
+
+    size_t waits() const
+    {
+        std::lock_guard lock(mutex_);
+        return waits_;
+    }
+
+    size_t stoppedWaits() const
+    {
+        std::lock_guard lock(mutex_);
+        return stoppedWaits_;
+    }
+
+    std::optional<Epoch> waitAndGetFreshCorrections(
+        std::stop_token stop) override
+    {
+        std::unique_lock lock(mutex_);
+        ++waits_;
+        if (!changed_.wait(lock, stop, [this] { return !epochs_.empty(); }))
+        {
+            ++stoppedWaits_;
+            return std::nullopt;
+        }
+        Epoch epoch = std::move(epochs_.front());
+        epochs_.pop_front();
+        return epoch;
+    }
+
+    IRtk* rtk() override { return &rtk_; }
+
+    bool start(const GnssConfig&) override { return true; }
+    std::string_view name() const override { return "L1/L5 GNSS RTK HAT"; }
+    Navigation navigation() const override { return Navigation(); }
+    std::optional<Navigation> waitAndGetFreshNavigation(std::stop_token) override
+    {
+        return std::nullopt;
+    }
+    void hardResetUbloxSom_ColdStart() const override {}
+    void softResetUbloxSom_HotStart() override {}
+    bool startForwardForGpsd() override { return false; }
+    void stopForwardForGpsd() override {}
+    void joinForwardForGpsd() override {}
+    std::string getGpsdDevicePath() const override { return {}; }
+    bool enableTimepulse() override { return false; }
+    void disableTimepulse() override {}
+    bool timepulse(std::stop_token) override { return false; }
+    std::optional<TimeMark> timeMark() const override { return std::nullopt; }
+    std::optional<TimeMark> waitAndGetFreshTimeMark(std::stop_token) override
+    {
+        return std::nullopt;
+    }
+    SystemHealth systemHealth() const override { return {}; }
+    std::string swVersion() const override { return {}; }
+    std::string hwVersion() const override { return {}; }
+    std::vector<std::string> monVerExtensions() const override { return {}; }
+    EWaitResult waitForEvent(EHatEvent, std::chrono::milliseconds) override
+    {
+        return EWaitResult::Stopped;
+    }
+    void shutdown() override {}
+
+private:
+    FakeRtk rtk_;
+    mutable std::mutex mutex_;
+    std::condition_variable_any changed_;
+    std::deque<Epoch> epochs_;
+    size_t waits_{0};
+    size_t stoppedWaits_{0};
+};
+
+class RtkCorrectionsThread : public ::testing::Test
+{
+protected:
+    static void SetUpTestSuite()
+    {
+        if (!rclcpp::ok())
+            rclcpp::init(0, nullptr);
+    }
+
+    void SetUp() override
+    {
+        node_ = std::make_shared<rclcpp_lifecycle::LifecycleNode>(
+            "rtk_bridge_under_test");
+        listener_ = std::make_shared<rclcpp::Node>("rtk_corrections_listener");
+        sub_ = listener_->create_subscription<
+            jp_gnss_hat_msgs::msg::RtkCorrections>(kTopic, 10,
+            [this](const jp_gnss_hat_msgs::msg::RtkCorrections::SharedPtr msg) {
+                received_.push_back(*msg);
+            });
+        executor_.add_node(listener_);
+    }
+
+    static GnssConfig configFor(const ERtkMode mode)
+    {
+        GnssConfig config{};
+        config.rtk = RtkConfig{.mode = mode};
+        if (mode == ERtkMode::Base)
+            config.rtk->base = BaseConfig{.mode = BaseConfig::SurveyIn{}};
+        return config;
+    }
+
+    // Spins the listener until `done` holds or `timeout` passes.
+    template <typename Predicate>
+    bool spinUntil(Predicate done, const std::chrono::milliseconds timeout)
+    {
+        const auto deadline = std::chrono::steady_clock::now() + timeout;
+        while (!done() && std::chrono::steady_clock::now() < deadline)
+            executor_.spin_some(std::chrono::milliseconds(10));
+        return done();
+    }
+
+    static constexpr const char* kTopic = "/test_rtk/corrections";
+    static constexpr std::chrono::milliseconds kTimeout{5000};
+
+    rclcpp_lifecycle::LifecycleNode::SharedPtr node_;
+    rclcpp::Node::SharedPtr listener_;
+    rclcpp::Subscription<jp_gnss_hat_msgs::msg::RtkCorrections>::SharedPtr sub_;
+    rclcpp::executors::SingleThreadedExecutor executor_;
+    std::vector<jp_gnss_hat_msgs::msg::RtkCorrections> received_;
+};
+
+TEST_F(RtkCorrectionsThread, BasePublishesEveryEpochOnceUntilStopped)
+{
+    FakeHat hat(ERtkMode::Base);
+    RtkBridge bridge(*node_, "gnss_link");
+    ASSERT_TRUE(bridge.initialize(
+        configFor(ERtkMode::Base), hat, kTopic, std::nullopt));
+    node_->configure();
+    node_->activate();
+    ASSERT_TRUE(spinUntil([this] { return sub_->get_publisher_count() > 0; },
+        kTimeout));
+
+    bridge.startCorrectionsThread();
+
+    const std::vector<Epoch> epochs{
+        {{0xD3, 0x00, 0x01}, {0xD3, 0x00, 0x02}, {0xD3, 0x00, 0x03}},
+        {{0xD3, 0x00, 0x04}},
+        {{0xD3, 0x00, 0x05}, {0xD3, 0x00, 0x06}},
+    };
+    for (size_t i = 0; i < epochs.size(); ++i)
+    {
+        hat.push(epochs[i]);
+        ASSERT_TRUE(spinUntil(
+            [this, i] { return received_.size() == i + 1; }, kTimeout))
+            << "epoch " << i;
+    }
+    // Back in the wait for the next epoch, with nothing published meanwhile.
+    ASSERT_TRUE(spinUntil(
+        [&hat, &epochs] { return hat.waits() == epochs.size() + 1; },
+        kTimeout));
+    spinUntil([] { return false; }, std::chrono::milliseconds(200));
+
+    ASSERT_EQ(received_.size(), epochs.size());
+    for (size_t i = 0; i < epochs.size(); ++i)
+    {
+        EXPECT_EQ(received_[i].header.frame_id, "gnss_link");
+        ASSERT_EQ(received_[i].frames.size(), epochs[i].size()) << "epoch " << i;
+        for (size_t j = 0; j < epochs[i].size(); ++j)
+            EXPECT_EQ(received_[i].frames[j].data, epochs[i][j]);
+    }
+
+    // Returns without a further epoch: the stop token ends the wait.
+    bridge.stopCorrectionsThread();
+    EXPECT_EQ(hat.stoppedWaits(), 1u);
+
+    hat.push(epochs[0]);
+    spinUntil([] { return false; }, std::chrono::milliseconds(200));
+    EXPECT_EQ(received_.size(), epochs.size());
+    EXPECT_EQ(hat.waits(), epochs.size() + 1);
+}
+
+TEST_F(RtkCorrectionsThread, RoverStartsNoThread)
+{
+    FakeHat hat(ERtkMode::Rover);
+    RtkBridge bridge(*node_, "gnss_link");
+    ASSERT_TRUE(bridge.initialize(
+        configFor(ERtkMode::Rover), hat, kTopic, std::nullopt));
+
+    bridge.startCorrectionsThread();
+    bridge.stopCorrectionsThread();
+    EXPECT_EQ(hat.waits(), 0u);
 }
 
 }  // JimmyPaputto::test

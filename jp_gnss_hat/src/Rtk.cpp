@@ -20,20 +20,24 @@ RtkBridge::RtkBridge(
 {
 }
 
+// The corrections thread uses the publisher, the NTRIP link and the HAT, so
+// it stops first.
 RtkBridge::~RtkBridge()
 {
+    stopCorrectionsThread();
     ntripRover_.reset();
     ntripBase_.reset();
-    base_ = nullptr;
+    hat_ = nullptr;
     rover_ = nullptr;
     sub_.reset();
     pub_.reset();
 }
 
-bool RtkBridge::initialize(const GnssConfig& config, IRtk* rtk,
+bool RtkBridge::initialize(const GnssConfig& config, IGnssHat& hat,
     const std::string& correctionsTopic,
     const std::optional<NtripConfig>& ntrip)
 {
+    IRtk* rtk = hat.rtk();
     if (!rtk)
     {
         RCLCPP_ERROR(node_.get_logger(),
@@ -50,7 +54,7 @@ bool RtkBridge::initialize(const GnssConfig& config, IRtk* rtk,
 
     if (config.rtk->mode == ERtkMode::Base && rtk->base())
     {
-        base_ = rtk->base();
+        hat_ = &hat;
         pub_ = node_.create_publisher<jp_gnss_hat_msgs::msg::RtkCorrections>(
             correctionsTopic, 10);
         RCLCPP_INFO(node_.get_logger(),
@@ -89,28 +93,48 @@ void RtkBridge::updatePosition(const PositionVelocityTime& pvt)
         ntripRover_->updatePosition(pvt.latitude, pvt.longitude, pvt.altitude);
 }
 
-void RtkBridge::pollAndPublish()
+void RtkBridge::startCorrectionsThread()
 {
-    if (!base_)
+    if (!pub_ || correctionsThread_.joinable())
         return;
 
-    const auto frames = base_->getCorrections();
+    correctionsThread_ = std::jthread([this](std::stop_token stopToken) {
+        publishCorrections(stopToken);
+    });
+}
 
-    jp_gnss_hat_msgs::msg::RtkCorrections msg;
-    msg.header.stamp = node_.now();
-    msg.header.frame_id = frameId_;
+void RtkBridge::stopCorrectionsThread()
+{
+    if (!correctionsThread_.joinable())
+        return;
 
-    for (const auto& frame : frames)
+    correctionsThread_.request_stop();
+    correctionsThread_.join();
+}
+
+// gnsshat hands out each whole epoch of the base once, so every message is
+// one epoch and nothing goes out before the base starts sending. The stop
+// token ends the wait at once, so join() does not wait for the next epoch.
+void RtkBridge::publishCorrections(std::stop_token stopToken)
+{
+    while (const auto frames = hat_->waitAndGetFreshCorrections(stopToken))
     {
-        jp_gnss_hat_msgs::msg::Rtcm3Frame rtcm3Frame;
-        rtcm3Frame.data.assign(frame.begin(), frame.end());
-        msg.frames.push_back(std::move(rtcm3Frame));
+        jp_gnss_hat_msgs::msg::RtkCorrections msg;
+        msg.header.stamp = node_.now();
+        msg.header.frame_id = frameId_;
+
+        for (const auto& frame : *frames)
+        {
+            jp_gnss_hat_msgs::msg::Rtcm3Frame rtcm3Frame;
+            rtcm3Frame.data.assign(frame.begin(), frame.end());
+            msg.frames.push_back(std::move(rtcm3Frame));
+        }
+
+        pub_->publish(msg);
+
+        if (ntripBase_)
+            ntripBase_->feed(*frames);
     }
-
-    pub_->publish(msg);
-
-    if (ntripBase_ && !frames.empty())
-        ntripBase_->feed(frames);
 }
 
 void RtkBridge::onCorrections(
