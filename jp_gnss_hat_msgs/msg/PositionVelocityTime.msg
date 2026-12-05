@@ -24,7 +24,8 @@ float32 horizontal_accuracy  # m
 float32 vertical_accuracy    # m
 
 # Satellites
-uint8 visible_satellites
+uint8 satellites_used_in_fix  # used in the navigation solution (numSV), not the
+                              # visible ones: those are Navigation.satellites
 
 # UTC Time
 uint8  utc_hours

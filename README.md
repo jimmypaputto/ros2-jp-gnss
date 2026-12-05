@@ -334,6 +334,10 @@ ros2 service call /gnss/set_config jp_gnss_hat_msgs/srv/SetGnssConfig \
 
 Since 2.0.0 all interfaces are in `jp_gnss_hat_msgs` (before: `jp_gnss_hat`), `Navigation` has `hat_name`, and every header carries the configured `frame_id` instead of the HAT name.
 
+Changed after 2.0.0 — update the code that uses these fields:
+
+- `PositionVelocityTime.visible_satellites` is now `satellites_used_in_fix`. It always held the satellites used in the navigation solution, not the visible ones
+
 ### jp_gnss_hat_msgs/Navigation
 
 ```
@@ -364,7 +368,7 @@ The receiver refreshes the spectrum about once per second, so `rf_spectrum` is s
 | `speed_over_ground` / `speed_accuracy` | `float32` | m/s |
 | `heading` / `heading_accuracy` | `float32` | degrees |
 | `horizontal_accuracy` / `vertical_accuracy` | `float32` | m |
-| `visible_satellites` | `uint8` | count |
+| `satellites_used_in_fix` | `uint8` | satellites used in the navigation solution (`numSV`); the visible ones are `Navigation.satellites` |
 | `utc_hours`, `utc_minutes`, `utc_seconds` | `uint8` | seconds 0–60 |
 | `utc_nano` | `int32` | ns, signed: the epoch is hh:mm:ss + `utc_nano` |
 | `utc_valid` | `bool` | |

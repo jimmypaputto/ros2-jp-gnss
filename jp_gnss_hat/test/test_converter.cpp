@@ -141,7 +141,7 @@ TEST_F(ConverterTest, NavigationPvtFields)
     EXPECT_FLOAT_EQ(msg.pvt.altitude_msl, 125.0f);
     EXPECT_FLOAT_EQ(msg.pvt.speed_over_ground, 1.5f);
     EXPECT_FLOAT_EQ(msg.pvt.heading, 90.0f);
-    EXPECT_EQ(msg.pvt.visible_satellites, 12);
+    EXPECT_EQ(msg.pvt.satellites_used_in_fix, 12);
     EXPECT_EQ(msg.pvt.utc_hours, 14);
     EXPECT_EQ(msg.pvt.utc_minutes, 30);
     EXPECT_EQ(msg.pvt.utc_seconds, 45);

@@ -53,7 +53,7 @@ jp_gnss_hat_msgs::msg::PositionVelocityTime Converter::toPvt(
     msg.horizontal_accuracy = pvt.horizontalAccuracy;
     msg.vertical_accuracy   = pvt.verticalAccuracy;
 
-    msg.visible_satellites = pvt.satellitesUsedInFix;
+    msg.satellites_used_in_fix = pvt.satellitesUsedInFix;
 
     msg.utc_hours    = pvt.utc.hh;
     msg.utc_minutes  = pvt.utc.mm;
