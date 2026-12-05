@@ -28,8 +28,10 @@
 # names (e.g. /gnss/navigation) are used unchanged.
 # node_id: "rover"
 
-# Measurement rate: 1–25 Hz
-measurement_rate_hz: 10
+# Measurement rate in Hz. The limit depends on the HAT and the constellations:
+# with all of them 25 Hz on the L1 GNSS HAT, 7 Hz on the RTK HAT and 8 Hz on
+# the TIME HAT. A higher rate makes `configure` fail. 5 Hz works on every HAT.
+measurement_rate_hz: 5
 
 # --------------------------------------------------------------------------
 # Save configuration to device flash memory
@@ -109,6 +111,20 @@ timepulse:
 #   tdop_mask_x10: 250    # TDOP mask in 0.1 units
 #   p_acc_mask_m: 100     # position accuracy mask [m]
 #   t_acc_mask_m: 350     # time accuracy mask [m]
+
+# --------------------------------------------------------------------------
+# Constellations (all HATs) — the satellite systems the receiver uses.
+# Omit the section to use all the systems of the HAT; a key left out stays
+# on. Fewer systems allow a higher measurement rate on the RTK and TIME HAT.
+# Checked by gnsshat when the HAT starts.
+# --------------------------------------------------------------------------
+# constellations:
+#   gps: true
+#   galileo: true
+#   beidou: true
+#   glonass: true         # the TIME HAT has no GLONASS: set false there
+#   qzss: true            # QZSS and SBAS need GPS
+#   sbas: true
 
 # --------------------------------------------------------------------------
 # RTK configuration (L1/L5 GNSS RTK HAT only — NEO-F9P)

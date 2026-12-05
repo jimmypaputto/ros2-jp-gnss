@@ -342,6 +342,45 @@ std::optional<GnssConfig::NavigationFilters> navigationFiltersFromMsg(
     return f;
 }
 
+// No section: all the systems of the HAT. A key left out stays on, as in
+// GnssConfig::Constellations; which choices the HAT accepts is checked by
+// gnsshat in start().
+std::optional<GnssConfig::Constellations> loadConstellations(
+    const YAML::Node& root)
+{
+    const auto node =
+        yaml::optionalMap(root, "constellations", "constellations");
+    if (!node)
+        return std::nullopt;
+
+    const auto get = [&node](bool& field, const std::string& key)
+    {
+        field = yaml::value<bool>(*node, key, "constellations." + key, field);
+    };
+
+    GnssConfig::Constellations c{};
+    get(c.gps, "gps");
+    get(c.galileo, "galileo");
+    get(c.beidou, "beidou");
+    get(c.glonass, "glonass");
+    get(c.qzss, "qzss");
+    get(c.sbas, "sbas");
+    return c;
+}
+
+void saveConstellations(
+    YAML::Emitter& out, const GnssConfig::Constellations& c)
+{
+    out << YAML::Key << "constellations" << YAML::Value << YAML::BeginMap;
+    out << YAML::Key << "gps" << YAML::Value << c.gps;
+    out << YAML::Key << "galileo" << YAML::Value << c.galileo;
+    out << YAML::Key << "beidou" << YAML::Value << c.beidou;
+    out << YAML::Key << "glonass" << YAML::Value << c.glonass;
+    out << YAML::Key << "qzss" << YAML::Value << c.qzss;
+    out << YAML::Key << "sbas" << YAML::Value << c.sbas;
+    out << YAML::EndMap;
+}
+
 }  // namespace
 
 void Config::loadFromYaml(const std::string& path)
@@ -387,6 +426,7 @@ void Config::loadFromYaml(const std::string& path)
     config.timepulsePinConfig = loadTimepulse(root);
     config.geofencing = loadGeofencing(root);
     config.navigationFilters = loadNavigationFilters(root);
+    config.constellations = loadConstellations(root);
 
     std::optional<NtripConfig> ntrip;
     if (const auto rtkNode = yaml::optionalMap(root, "rtk", "rtk"))
@@ -476,6 +516,9 @@ void Config::saveToYaml(const std::string& path) const
     if (gnssConfig_.navigationFilters)
         saveNavigationFilters(out, *gnssConfig_.navigationFilters);
 
+    if (gnssConfig_.constellations)
+        saveConstellations(out, *gnssConfig_.constellations);
+
     if (gnssConfig_.rtk)
         RtkBridge::toYaml(out, *gnssConfig_.rtk, ntrip_);
 
@@ -531,6 +574,18 @@ jp_gnss_hat_msgs::msg::GnssConfig Config::toMsg() const
     if (gnssConfig_.navigationFilters)
         msg.navigation_filters =
             navigationFiltersToMsg(*gnssConfig_.navigationFilters);
+
+    msg.has_constellations = gnssConfig_.constellations.has_value();
+    if (gnssConfig_.constellations)
+    {
+        const auto& c = *gnssConfig_.constellations;
+        msg.constellations.gps = c.gps;
+        msg.constellations.galileo = c.galileo;
+        msg.constellations.beidou = c.beidou;
+        msg.constellations.glonass = c.glonass;
+        msg.constellations.qzss = c.qzss;
+        msg.constellations.sbas = c.sbas;
+    }
 
     return msg;
 }
@@ -601,6 +656,19 @@ void Config::fromMsg(const jp_gnss_hat_msgs::msg::GnssConfig& msg)
 
     config.navigationFilters =
         navigationFiltersFromMsg(msg.navigation_filters);
+
+    if (msg.has_constellations)
+    {
+        const auto& c = msg.constellations;
+        config.constellations = GnssConfig::Constellations{
+            .gps = c.gps,
+            .galileo = c.galileo,
+            .beidou = c.beidou,
+            .glonass = c.glonass,
+            .qzss = c.qzss,
+            .sbas = c.sbas
+        };
+    }
 
     publishStandardTopics_ = msg.publish_standard_topics;
     gnssConfig_ = config;

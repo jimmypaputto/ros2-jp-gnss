@@ -179,7 +179,7 @@ The file is validated on load: a malformed section, an unknown value (polarity, 
 
 ```yaml
 node_id: ""                    # multi-instance: changes node name and topic prefix
-measurement_rate_hz: 1         # 1–25 Hz
+measurement_rate_hz: 1         # limit depends on the HAT and the constellations, see below
 save_to_flash: false           # persist config to u-blox receiver flash
 publish_standard_topics: true  # publish /gps/fix, /gps/vel, /gps/time_reference
 frame_id: gnss_link            # TF frame of the antenna in all message headers
@@ -219,6 +219,14 @@ navigation_filters:            # optional — every key optional; omitted keys k
   p_acc_mask_m: 100            # position accuracy mask [m]
   t_acc_mask_m: 350            # time accuracy mask [m]
 
+constellations:                # optional — omit to use all the systems of the HAT; a key left out stays on
+  gps: true
+  galileo: true
+  beidou: false
+  glonass: false               # the TIME HAT has no GLONASS: set false there
+  qzss: true                   # QZSS and SBAS need GPS
+  sbas: true
+
 rtk:                           # optional — omit to disable
   mode: base                   # required: "base" or "rover"
   base:                        # required for "base", ignored for "rover"
@@ -240,6 +248,14 @@ rtk:                           # optional — omit to disable
 ### Navigation Filters
 
 `navigation_filters` maps to `GnssConfig::navigationFilters` in gnsshat (UBX CFG-NAVSPG) and works on every HAT. The keys match the `navigation_filters` dict of the gnsshat Python API. The YAML loader checks only types (e.g. `min_svs: 300` does not fit `uint8`); value ranges are validated by gnsshat when the HAT starts, so an out-of-range filter fails `configure` with `Failed to start GNSS HAT` in the node log and the exact reason (`[GnssConfig] Invalid navigation filter ...`) on stderr.
+
+### Measurement Rate
+
+gnsshat rejects a `measurement_rate_hz` above the limit that the u-blox data sheet gives for the HAT and the constellations in use, so `configure` fails with `Failed to start GNSS HAT` in the node log and the reason (`[GnssConfig] Invalid measurement rate ...`) on stderr. With all the constellations of the HAT the limit is 25 Hz on the L1 GNSS HAT, 7 Hz on the RTK HAT and 8 Hz on the TIME HAT; fewer constellations allow more on the RTK and TIME HAT, see [Measurement rate limits](https://github.com/jimmypaputto/gnsshat#measurement-rate-limits) in the gnsshat README. The shipped `gnss_config.yaml` uses 5 Hz, which every HAT accepts.
+
+### Constellations
+
+`constellations` maps to `GnssConfig::constellations` in gnsshat and works on every HAT. Without the section the receiver uses all the systems of the HAT. With it, a key left out stays on, as in gnsshat's `GnssConfig::Constellations`. gnsshat checks the choice when the HAT starts, like the navigation filters: at least one of GPS, Galileo, BeiDou and GLONASS must be on, QZSS and SBAS need GPS, and the TIME HAT has no GLONASS. An RTK base sends the MSM messages only of the constellations in use.
 
 ### Dynamic Model
 
@@ -295,7 +311,7 @@ Set `node_id` in YAML (e.g. `"rover"`). Custom topics and services get the ID in
 
 `save_to_yaml: true` rewrites the config file the node was started with (comments are not kept). The file is replaced atomically and keeps its owner and mode; a symlink is followed. If saving fails, the new config stays applied and the response is `success: false` with the reason.
 
-`SetGnssConfig` replaces the **whole** configuration: every field left out of the request takes its message default (`0` / `false`). That disables geofencing, RTK and navigation filters, and `timepulse_polarity: 0` means the falling edge. Only the NTRIP settings (`rtk.ntrip`) are not in the message; they stay as loaded from YAML. Start from `get_config` and send the full config back with your changes:
+`SetGnssConfig` replaces the **whole** configuration: every field left out of the request takes its message default (`0` / `false`). That disables geofencing, RTK and navigation filters, puts all the systems of the HAT back in use (`has_constellations: false`), and `timepulse_polarity: 0` means the falling edge. Only the NTRIP settings (`rtk.ntrip`) are not in the message; they stay as loaded from YAML. Start from `get_config` and send the full config back with your changes:
 
 ```python
 import rclpy
@@ -338,6 +354,7 @@ Changed after 2.0.0 — update the code that uses these fields:
 
 - `PositionVelocityTime.visible_satellites` is now `satellites_used_in_fix`. It always held the satellites used in the navigation solution, not the visible ones
 - `PositionVelocityTime.altitude` and `altitude_msl` are `float64` instead of `float32`, which keeps the 0.1 mm resolution of the RTK HAT at any height
+- `GnssConfig` has `has_constellations` and `constellations` (new message `Constellations`). A `SetGnssConfig` request without them runs with all the systems of the HAT
 
 ### jp_gnss_hat_msgs/Navigation
 
@@ -449,9 +466,11 @@ uint8[] data
 
 ### jp_gnss_hat_msgs/GnssConfig
 
-Flat message used by `GetGnssConfig` / `SetGnssConfig` services. Contains all config fields including timepulse, geofencing (with `Geofence[]` array), RTK parameters and `navigation_filters` (`NavigationFilters`). See `msg/GnssConfig.msg` for the full definition.
+Flat message used by `GetGnssConfig` / `SetGnssConfig` services. Contains all config fields including timepulse, geofencing (with `Geofence[]` array), RTK parameters, `navigation_filters` (`NavigationFilters`) and `constellations` (`Constellations`). See `msg/GnssConfig.msg` for the full definition.
 
 `NavigationFilters` pairs every filter with a `has_<field>` flag (e.g. `has_min_svs` + `min_svs`); only fields with the flag set are applied, `fix_mode` is 1=2D, 2=3D, 3=Auto. A `SetGnssConfig` request with no flag set — including one from a client that does not know this field — runs with the receiver defaults, i.e. it clears filters loaded from YAML.
+
+`Constellations` has one `bool` per system: `gps`, `galileo`, `beidou`, `glonass`, `qzss`, `sbas`. It applies only with `has_constellations: true`; with `false`, also from a client that does not know these fields, the receiver uses all the systems of the HAT.
 
 ## Standard Topic Mapping
 
@@ -493,7 +512,7 @@ ros2 lifecycle set /jp_gnss_hat cleanup
 
 NEO-F9P only. Corrections flow over `/gnss/rtk/corrections` (`RtkCorrections` message — vector of raw RTCM3 frames). DDS handles discovery and transport between base and rover nodes.
 
-**Base** — a thread of its own waits on `hat->waitAndGetFreshCorrections()` and publishes every complete epoch of the base as one `RtkCorrections` message: the MSM messages of the chosen set (the receiver sends only that set) plus 1005 and 1230 when they come. Nothing is published until the base starts sending, e.g. before survey-in ends. `rtk.base.corrections` (GnssConfig `rtk_corrections`, gnsshat `RtkConfig::corrections`) picks the set:
+**Base** — a thread of its own waits on `hat->waitAndGetFreshCorrections()` and publishes every complete epoch of the base as one `RtkCorrections` message: the MSM messages of the chosen set for the constellations in use (the receiver sends only those) plus 1005 and 1230 when they come. Nothing is published until the base starts sending, e.g. before survey-in ends. `rtk.base.corrections` (GnssConfig `rtk_corrections`, gnsshat `RtkConfig::corrections`) picks the set:
 
 | Value | RTCM3 messages |
 |-------|----------------|

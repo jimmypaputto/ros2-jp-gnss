@@ -1,3 +1,5 @@
+# 25 Hz works on the L1 GNSS HAT only. With all constellations the RTK HAT
+# takes up to 7 Hz and the TIME HAT up to 8 Hz.
 measurement_rate_hz: 25
 save_to_flash: false
 publish_standard_topics: true

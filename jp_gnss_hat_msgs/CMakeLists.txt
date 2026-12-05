@@ -20,6 +20,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
     "msg/Rtcm3Frame.msg"
     "msg/RtkCorrections.msg"
     "msg/NavigationFilters.msg"
+    "msg/Constellations.msg"
     "msg/GnssConfig.msg"
     "srv/GetGeofencingCfg.srv"
     "srv/GetGnssConfig.srv"

@@ -885,6 +885,111 @@ TEST(ConfigNtrip, NotInMsg)
 }
 
 
+// --- constellations ---
+
+static void expectConstellationsEq(
+    const std::optional<GnssConfig::Constellations>& actual,
+    const std::optional<GnssConfig::Constellations>& expected)
+{
+    ASSERT_EQ(actual.has_value(), expected.has_value());
+    if (!expected)
+        return;
+    EXPECT_EQ(actual->gps, expected->gps);
+    EXPECT_EQ(actual->galileo, expected->galileo);
+    EXPECT_EQ(actual->beidou, expected->beidou);
+    EXPECT_EQ(actual->glonass, expected->glonass);
+    EXPECT_EQ(actual->qzss, expected->qzss);
+    EXPECT_EQ(actual->sbas, expected->sbas);
+}
+
+static const std::string kConstellationsYaml = kMinimalYaml + R"(
+constellations:
+  beidou: false
+  glonass: false
+)";
+
+TEST(ConfigConstellations, AbsentMeansAllOfTheHat)
+{
+    TmpFile src(kMinimalYaml);
+    Config original;
+    original.loadFromYaml(src.path());
+    EXPECT_FALSE(original.gnssConfig().constellations.has_value());
+
+    const auto msg = original.toMsg();
+    EXPECT_FALSE(msg.has_constellations);
+    Config restored;
+    restored.fromMsg(msg);
+    EXPECT_FALSE(restored.gnssConfig().constellations.has_value());
+
+    TmpFile dst("");
+    original.saveToYaml(dst.path());
+    std::ifstream in(dst.path());
+    const std::string content((std::istreambuf_iterator<char>(in)),
+                              std::istreambuf_iterator<char>());
+    EXPECT_EQ(content.find("constellations"), std::string::npos);
+}
+
+TEST(ConfigConstellations, KeyLeftOutStaysOn)
+{
+    TmpFile file(kConstellationsYaml);
+    Config cfg;
+    cfg.loadFromYaml(file.path());
+
+    expectConstellationsEq(cfg.gnssConfig().constellations,
+        GnssConfig::Constellations{.beidou = false, .glonass = false});
+}
+
+TEST(ConfigConstellations, SaveLoadRoundTrip)
+{
+    TmpFile src(kConstellationsYaml);
+    Config original;
+    original.loadFromYaml(src.path());
+
+    TmpFile dst("");
+    original.saveToYaml(dst.path());
+
+    Config reloaded;
+    reloaded.loadFromYaml(dst.path());
+    expectConstellationsEq(reloaded.gnssConfig().constellations,
+        original.gnssConfig().constellations);
+}
+
+TEST(ConfigConstellations, MsgRoundTrip)
+{
+    TmpFile src(kConstellationsYaml);
+    Config original;
+    original.loadFromYaml(src.path());
+
+    const auto msg = original.toMsg();
+    EXPECT_TRUE(msg.has_constellations);
+    EXPECT_TRUE(msg.constellations.gps);
+    EXPECT_FALSE(msg.constellations.beidou);
+    EXPECT_FALSE(msg.constellations.glonass);
+
+    Config restored;
+    restored.fromMsg(msg);
+    expectConstellationsEq(restored.gnssConfig().constellations,
+        original.gnssConfig().constellations);
+}
+
+// Which systems a HAT accepts is gnsshat's job (checked in start()).
+TEST(ConfigConstellations, ChoiceLeftToGnsshat)
+{
+    TmpFile file(kMinimalYaml + "constellations:\n  gps: false\n");
+    Config cfg;
+    ASSERT_NO_THROW(cfg.loadFromYaml(file.path()));
+    ASSERT_TRUE(cfg.gnssConfig().constellations.has_value());
+    EXPECT_FALSE(cfg.gnssConfig().constellations->gps);
+    EXPECT_TRUE(cfg.gnssConfig().constellations->sbas);
+}
+
+TEST(ConfigConstellations, BadValuesThrow)
+{
+    expectLoadThrows("constellations:\n", "constellations");
+    expectLoadThrows("constellations:\n  gps: maybe\n", "constellations.gps");
+}
+
+
 // --- Topics struct ---
 
 TEST(Topics, DefaultEmpty)

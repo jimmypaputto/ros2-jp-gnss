@@ -39,3 +39,7 @@ uint8 rtk_corrections                 # base only: 0=full (MSM7), 1=tiny (MSM4)
 
 # Navigation filters (all has_* false = receiver defaults)
 NavigationFilters navigation_filters
+
+# Constellations (has_constellations false = all the systems of the HAT)
+bool has_constellations
+Constellations constellations
