@@ -276,7 +276,7 @@ sensor_msgs::msg::NavSatFix Converter::toNavSatFix(
 
     fix.latitude  = pvt.latitude;
     fix.longitude = pvt.longitude;
-    fix.altitude  = static_cast<double>(pvt.altitude);
+    fix.altitude  = pvt.altitude;
 
     // gnsshat already reports accuracies in metres
     const double hAcc_m = static_cast<double>(pvt.horizontalAccuracy);

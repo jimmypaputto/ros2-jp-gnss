@@ -42,8 +42,8 @@ protected:
         nav.pvt.fixType = EFixType::Fix3D;
         nav.pvt.latitude = 52.2297;
         nav.pvt.longitude = 21.0122;
-        nav.pvt.altitude = 130.0f;
-        nav.pvt.altitudeMSL = 125.0f;
+        nav.pvt.altitude = 130.0;
+        nav.pvt.altitudeMSL = 125.0;
         nav.pvt.speedOverGround = 1.5f;
         nav.pvt.speedAccuracy = 0.1f;
         nav.pvt.heading = 90.0f;
@@ -137,8 +137,8 @@ TEST_F(ConverterTest, NavigationPvtFields)
               static_cast<uint8_t>(EFixType::Fix3D));
     EXPECT_DOUBLE_EQ(msg.pvt.latitude, 52.2297);
     EXPECT_DOUBLE_EQ(msg.pvt.longitude, 21.0122);
-    EXPECT_FLOAT_EQ(msg.pvt.altitude, 130.0f);
-    EXPECT_FLOAT_EQ(msg.pvt.altitude_msl, 125.0f);
+    EXPECT_DOUBLE_EQ(msg.pvt.altitude, 130.0);
+    EXPECT_DOUBLE_EQ(msg.pvt.altitude_msl, 125.0);
     EXPECT_FLOAT_EQ(msg.pvt.speed_over_ground, 1.5f);
     EXPECT_FLOAT_EQ(msg.pvt.heading, 90.0f);
     EXPECT_EQ(msg.pvt.satellites_used_in_fix, 12);
@@ -147,6 +147,19 @@ TEST_F(ConverterTest, NavigationPvtFields)
     EXPECT_EQ(msg.pvt.utc_seconds, 45);
     EXPECT_EQ(msg.pvt.utc_nano, 400'000'123);
     EXPECT_TRUE(msg.pvt.utc_valid);
+}
+
+// The RTK HAT reports heights to 0.1 mm, which float32 does not hold.
+TEST_F(ConverterTest, NavigationAltitudeKeepsSubMillimetre)
+{
+    auto nav = makeNavigation();
+    nav.pvt.altitude = 130.1234;
+    nav.pvt.altitudeMSL = 2096.5432;
+
+    const auto msg = converter_->toNavigation(nav);
+    EXPECT_DOUBLE_EQ(msg.pvt.altitude, 130.1234);
+    EXPECT_DOUBLE_EQ(msg.pvt.altitude_msl, 2096.5432);
+    EXPECT_DOUBLE_EQ(converter_->toNavSatFix(nav).altitude, 130.1234);
 }
 
 TEST_F(ConverterTest, NavigationDopFields)

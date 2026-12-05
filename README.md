@@ -337,6 +337,7 @@ Since 2.0.0 all interfaces are in `jp_gnss_hat_msgs` (before: `jp_gnss_hat`), `N
 Changed after 2.0.0 — update the code that uses these fields:
 
 - `PositionVelocityTime.visible_satellites` is now `satellites_used_in_fix`. It always held the satellites used in the navigation solution, not the visible ones
+- `PositionVelocityTime.altitude` and `altitude_msl` are `float64` instead of `float32`, which keeps the 0.1 mm resolution of the RTK HAT at any height
 
 ### jp_gnss_hat_msgs/Navigation
 
@@ -364,7 +365,7 @@ The receiver refreshes the spectrum about once per second, so `rf_spectrum` is s
 | `fix_status` | `uint8` | 0=Void, 1=Active |
 | `fix_type` | `uint8` | 0=NoFix, 1=DR, 2=2D, 3=3D, 4=GNSS+DR, 5=TimeOnly |
 | `latitude` / `longitude` | `float64` | degrees |
-| `altitude` / `altitude_msl` | `float32` | meters (ellipsoid / MSL) |
+| `altitude` / `altitude_msl` | `float64` | meters (ellipsoid / MSL); on the RTK HAT from UBX-NAV-HPPOSLLH, 0.1 mm resolution |
 | `speed_over_ground` / `speed_accuracy` | `float32` | m/s |
 | `heading` / `heading_accuracy` | `float32` | degrees |
 | `horizontal_accuracy` / `vertical_accuracy` | `float32` | m |

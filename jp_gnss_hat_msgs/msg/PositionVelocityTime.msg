@@ -10,8 +10,8 @@ uint8 fix_type           # 0=NoFix, 1=DeadReckoningOnly, 2=2D, 3=3D, 4=GnssWithD
 # Position
 float64 latitude         # degrees
 float64 longitude        # degrees
-float32 altitude         # meters above ellipsoid
-float32 altitude_msl     # meters above mean sea level
+float64 altitude         # meters above ellipsoid
+float64 altitude_msl     # meters above mean sea level
 
 # Velocity
 float32 speed_over_ground  # m/s
