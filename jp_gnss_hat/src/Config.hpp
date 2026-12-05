@@ -42,9 +42,6 @@ public:
     bool publishStandardTopics() const { return publishStandardTopics_; }
     void publishStandardTopics(const bool value) { publishStandardTopics_ = value; }
 
-    ERtkCorrections rtkCorrections() const { return rtkCorrections_; }
-    void rtkCorrections(const ERtkCorrections value) { rtkCorrections_ = value; }
-
     // From YAML only: GnssConfig has no NTRIP fields, so get_config does not
     // hand out the caster password.
     const std::optional<NtripConfig>& ntrip() const { return ntrip_; }
@@ -63,7 +60,6 @@ public:
 private:
     GnssConfig gnssConfig_{};
     bool publishStandardTopics_{true};
-    ERtkCorrections rtkCorrections_{ERtkCorrections::Full};
     std::optional<NtripConfig> ntrip_;
     std::string nodeId_;
     std::string frameId_{kDefaultFrameId};

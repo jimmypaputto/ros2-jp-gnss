@@ -50,7 +50,7 @@ protected:
         nav.pvt.headingAccuracy = 1.0f;
         nav.pvt.horizontalAccuracy = 1.5f;  // m
         nav.pvt.verticalAccuracy = 2.0f;    // m
-        nav.pvt.visibleSatellites = 12;
+        nav.pvt.satellitesUsedInFix = 12;
         nav.pvt.utc = {.hh = 14, .mm = 30, .ss = 45, .nano = 400'000'123,
                        .valid = true, .accuracy = 20};
         nav.pvt.date = {.day = 15, .month = 3, .year = 2026, .valid = true};

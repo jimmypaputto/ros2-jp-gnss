@@ -158,7 +158,6 @@ GnssNode::CallbackReturn GnssNode::on_configure(
             config_.gnssConfig(),
             hat_->rtk(),
             topics_.rtkCorrections,
-            config_.rtkCorrections(),
             config_.ntrip()
         );
         if (!rtkInitialized)

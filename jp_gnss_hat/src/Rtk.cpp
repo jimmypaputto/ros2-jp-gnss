@@ -32,7 +32,6 @@ RtkBridge::~RtkBridge()
 
 bool RtkBridge::initialize(const GnssConfig& config, IRtk* rtk,
     const std::string& correctionsTopic,
-    const ERtkCorrections corrections,
     const std::optional<NtripConfig>& ntrip)
 {
     if (!rtk)
@@ -52,12 +51,11 @@ bool RtkBridge::initialize(const GnssConfig& config, IRtk* rtk,
     if (config.rtk->mode == ERtkMode::Base && rtk->base())
     {
         base_ = rtk->base();
-        corrections_ = corrections;
         pub_ = node_.create_publisher<jp_gnss_hat_msgs::msg::RtkCorrections>(
             correctionsTopic, 10);
         RCLCPP_INFO(node_.get_logger(),
             "RTK Base mode - publishing %s corrections",
-            correctionsName(corrections_));
+            correctionsName(config.rtk->corrections));
 
         if (ntrip)
         {
@@ -96,9 +94,7 @@ void RtkBridge::pollAndPublish()
     if (!base_)
         return;
 
-    const auto frames = corrections_ == ERtkCorrections::Tiny
-        ? base_->getTinyCorrections()
-        : base_->getFullCorrections();
+    const auto frames = base_->getCorrections();
 
     jp_gnss_hat_msgs::msg::RtkCorrections msg;
     msg.header.stamp = node_.now();
@@ -204,24 +200,17 @@ RtkConfig RtkBridge::fromYaml(const YAML::Node& rtkNode)
             baseType + "\"");
     }
 
-    return cfg;
-}
-
-ERtkCorrections RtkBridge::correctionsFromYaml(const YAML::Node& rtkNode)
-{
-    // Like the rest of the base section, ignored by a rover.
-    const YAML::Node base = rtkNode["base"];
-    if (rtkNode["mode"].as<std::string>("") != "base" || !base.IsMap())
-        return ERtkCorrections::Full;
-
-    const auto set = yaml::value<std::string>(
+    const auto corrections = yaml::value<std::string>(
         base, "corrections", "rtk.base.corrections", "full");
-    if (set == "full")
-        return ERtkCorrections::Full;
-    if (set == "tiny")
-        return ERtkCorrections::Tiny;
-    yaml::fail("rtk.base.corrections",
-        "expected \"full\" or \"tiny\", got \"" + set + "\"");
+    if (corrections == "full")
+        cfg.corrections = ERtkCorrections::Full;
+    else if (corrections == "tiny")
+        cfg.corrections = ERtkCorrections::Tiny;
+    else
+        yaml::fail("rtk.base.corrections",
+            "expected \"full\" or \"tiny\", got \"" + corrections + "\"");
+
+    return cfg;
 }
 
 const char* RtkBridge::correctionsName(const ERtkCorrections corrections)
@@ -230,7 +219,7 @@ const char* RtkBridge::correctionsName(const ERtkCorrections corrections)
 }
 
 void RtkBridge::toYaml(YAML::Emitter& out, const RtkConfig& cfg,
-    const ERtkCorrections corrections, const std::optional<NtripConfig>& ntrip)
+    const std::optional<NtripConfig>& ntrip)
 {
     out << YAML::Key << "rtk" << YAML::Value << YAML::BeginMap;
     out << YAML::Key << "mode" << YAML::Value
@@ -279,7 +268,7 @@ void RtkBridge::toYaml(YAML::Emitter& out, const RtkConfig& cfg,
                 << YAML::Value << fp.positionAccuracy_m;
         }
         out << YAML::Key << "corrections"
-            << YAML::Value << correctionsName(corrections);
+            << YAML::Value << correctionsName(cfg.corrections);
         out << YAML::EndMap;
     }
 
@@ -292,6 +281,7 @@ void RtkBridge::toYaml(YAML::Emitter& out, const RtkConfig& cfg,
 void RtkBridge::toMsg(const RtkConfig& cfg, jp_gnss_hat_msgs::msg::GnssConfig& msg)
 {
     msg.rtk_mode = static_cast<uint8_t>(cfg.mode);
+    msg.rtk_corrections = static_cast<uint8_t>(cfg.corrections);
     if (cfg.base)
     {
         const auto& baseMode = cfg.base->mode;
@@ -338,12 +328,21 @@ RtkConfig RtkBridge::fromMsg(const jp_gnss_hat_msgs::msg::GnssConfig& msg)
             "Invalid rtk_mode: " + std::to_string(msg.rtk_mode) +
             " (0=base, 1=rover)");
     }
+    if (msg.rtk_corrections > static_cast<uint8_t>(ERtkCorrections::Tiny))
+    {
+        throw std::runtime_error(
+            "Invalid rtk_corrections: " + std::to_string(msg.rtk_corrections) +
+            " (0=full, 1=tiny)");
+    }
 
     RtkConfig cfg{};
     cfg.mode = static_cast<ERtkMode>(msg.rtk_mode);
 
+    // Like the YAML base section, ignored by a rover.
     if (cfg.mode != ERtkMode::Base)
         return cfg;
+
+    cfg.corrections = static_cast<ERtkCorrections>(msg.rtk_corrections);
 
     if (msg.rtk_base_type == 0)
     {
@@ -382,18 +381,6 @@ RtkConfig RtkBridge::fromMsg(const jp_gnss_hat_msgs::msg::GnssConfig& msg)
     }
 
     return cfg;
-}
-
-ERtkCorrections RtkBridge::correctionsFromMsg(
-    const jp_gnss_hat_msgs::msg::GnssConfig& msg)
-{
-    if (msg.rtk_corrections > static_cast<uint8_t>(ERtkCorrections::Tiny))
-    {
-        throw std::runtime_error(
-            "Invalid rtk_corrections: " + std::to_string(msg.rtk_corrections) +
-            " (0=full, 1=tiny)");
-    }
-    return static_cast<ERtkCorrections>(msg.rtk_corrections);
 }
 
 }  // JimmyPaputto

@@ -232,21 +232,36 @@ TEST(RtkYamlRoundTrip, Rover)
     const auto restored = RtkBridge::fromYaml(reloaded["rtk"]);
     EXPECT_EQ(restored.mode, ERtkMode::Rover);
 }
+
 TEST(RtkYamlRoundTrip, BaseTinyCorrections)
 {
-    const YAML::Node node = YAML::Load(
-        "mode: base\nbase: {type: survey_in, corrections: tiny}");
-    const auto cfg = RtkBridge::fromYaml(node);
-    ASSERT_EQ(RtkBridge::correctionsFromYaml(node), ERtkCorrections::Tiny);
+    const auto cfg = RtkBridge::fromYaml(YAML::Load(
+        "mode: base\nbase: {type: survey_in, corrections: tiny}"));
+    ASSERT_EQ(cfg.corrections, ERtkCorrections::Tiny);
 
     YAML::Emitter out;
     out << YAML::BeginMap;
-    RtkBridge::toYaml(out, cfg, ERtkCorrections::Tiny);
+    RtkBridge::toYaml(out, cfg);
     out << YAML::EndMap;
 
     const YAML::Node reloaded = YAML::Load(out.c_str());
-    EXPECT_EQ(RtkBridge::correctionsFromYaml(reloaded["rtk"]),
+    EXPECT_EQ(RtkBridge::fromYaml(reloaded["rtk"]).corrections,
               ERtkCorrections::Tiny);
+}
+
+TEST(RtkMsgRoundTrip, BaseTinyCorrections)
+{
+    jp_gnss_hat_msgs::msg::GnssConfig msg{};
+    msg.rtk_mode = static_cast<uint8_t>(ERtkMode::Base);
+    msg.rtk_base_type = 0;
+    msg.rtk_corrections = 1;
+
+    const auto cfg = RtkBridge::fromMsg(msg);
+    EXPECT_EQ(cfg.corrections, ERtkCorrections::Tiny);
+
+    jp_gnss_hat_msgs::msg::GnssConfig restored{};
+    RtkBridge::toMsg(cfg, restored);
+    EXPECT_EQ(restored.rtk_corrections, 1);
 }
 
 
@@ -329,10 +344,11 @@ TEST(RtkYamlValidation, RoverIgnoresBaseSection)
 
 TEST(RtkYamlValidation, CorrectionsDefaultToFull)
 {
-    EXPECT_EQ(RtkBridge::correctionsFromYaml(YAML::Load(
-        "mode: base\nbase: {type: survey_in}")), ERtkCorrections::Full);
-    EXPECT_EQ(RtkBridge::correctionsFromYaml(YAML::Load(
-        "mode: rover\nbase: {type: survey_in, corrections: tiny}")),
+    EXPECT_EQ(RtkBridge::fromYaml(YAML::Load(
+        "mode: base\nbase: {type: survey_in}")).corrections,
+        ERtkCorrections::Full);
+    EXPECT_EQ(RtkBridge::fromYaml(YAML::Load(
+        "mode: rover\nbase: {type: survey_in, corrections: tiny}")).corrections,
         ERtkCorrections::Full);
 }
 
@@ -340,7 +356,7 @@ TEST(RtkYamlValidation, UnknownCorrectionsThrows)
 {
     try
     {
-        RtkBridge::correctionsFromYaml(YAML::Load(
+        RtkBridge::fromYaml(YAML::Load(
             "mode: base\nbase: {type: survey_in, corrections: msm5}"));
         FAIL() << "expected an error";
     }
@@ -355,7 +371,12 @@ TEST(RtkMsgValidation, UnknownCorrectionsThrows)
 {
     jp_gnss_hat_msgs::msg::GnssConfig msg{};
     msg.rtk_corrections = 2;
-    EXPECT_THROW(RtkBridge::correctionsFromMsg(msg), std::runtime_error);
+
+    msg.rtk_mode = static_cast<uint8_t>(ERtkMode::Base);
+    EXPECT_THROW(RtkBridge::fromMsg(msg), std::runtime_error);
+
+    msg.rtk_mode = static_cast<uint8_t>(ERtkMode::Rover);
+    EXPECT_THROW(RtkBridge::fromMsg(msg), std::runtime_error);
 }
 
 TEST(RtkMsgValidation, UnknownModeThrows)
