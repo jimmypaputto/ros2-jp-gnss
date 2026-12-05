@@ -2,6 +2,11 @@
 # Build from the repository root:  docker build -f docker/Dockerfile .
 # or from this directory:          docker compose build
 ARG ROS_DISTRO=jazzy
+
+# gnsshat sources for development builds: empty by default, so CMake fetches the release tag.
+# compose.dev.yaml replaces this stage with a local checkout (build context "gnsshat").
+FROM scratch AS gnsshat
+
 FROM ros:${ROS_DISTRO}-ros-base
 ARG ROS_DISTRO
 
@@ -24,9 +29,19 @@ RUN apt-get update \
 # current kernel (/dev/gpiochip4 there is only a symlink to gpiochip0). One image for both.
 # The web visualization (examples/visualization) is taken from the same gnsshat checkout,
 # so its version always matches the library.
+# A local gnsshat checkout from the "gnsshat" build context, when given, replaces the tag.
+COPY --from=gnsshat / /tmp/gnsshat/
 COPY jp_gnss_hat_msgs /tmp/src/jp_gnss_hat_msgs
 COPY jp_gnss_hat /tmp/src/jp_gnss_hat
 RUN source "/opt/ros/${ROS_DISTRO}/setup.bash" \
+ && gnsshat_src=/tmp/build/jp_gnss_hat/_deps/gnsshat-src \
+ && gnsshat_arg= \
+ && if [ -f /tmp/gnsshat/CMakeLists.txt ]; then \
+      rm -rf /tmp/gnsshat/build \
+      && gnsshat_src=/tmp/gnsshat \
+      && gnsshat_arg=-DFETCHCONTENT_SOURCE_DIR_GNSSHAT=/tmp/gnsshat \
+      && echo "Building against local gnsshat $(git -C /tmp/gnsshat describe --always --dirty 2>/dev/null)"; \
+    fi \
  && colcon --log-base /tmp/log build \
       --base-paths /tmp/src \
       --packages-up-to jp_gnss_hat \
@@ -34,8 +49,9 @@ RUN source "/opt/ros/${ROS_DISTRO}/setup.bash" \
       --install-base /opt/jp_gnss_hat \
       --merge-install \
       --cmake-args -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DGNSSHAT_PLATFORM=rpi4 \
- && cp -r /tmp/build/jp_gnss_hat/_deps/gnsshat-src/examples/visualization /opt/jp_gnss_hat/visualization \
- && rm -rf /tmp/src /tmp/build /tmp/log
+      ${gnsshat_arg} \
+ && cp -r "${gnsshat_src}/examples/visualization" /opt/jp_gnss_hat/visualization \
+ && rm -rf /tmp/src /tmp/build /tmp/log /tmp/gnsshat
 
 # Visualization dependencies in a venv (pip: apt in Ubuntu 24.04 has no simple-websocket and an
 # incompatible Flask / Flask-SocketIO pair). --system-site-packages keeps rclpy reachable.

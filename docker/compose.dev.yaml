@@ -1,0 +1,19 @@
+# Development only: build the image against a local gnsshat checkout (working tree,
+# uncommitted changes included) instead of the release tag fetched from GitHub.
+#
+#   sudo docker compose -f compose.yaml -f compose.dev.yaml up -d
+#
+# Default checkout: ../../gnsshat (next to this repository); another one with
+# GNSSHAT_DIR=/path/to/gnsshat. The image is tagged jp-gnss-hat:dev, so the released
+# ghcr.io image stays untouched: plain `docker compose up -d` goes back to it.
+# Every `up` rebuilds (from cache when nothing changed).
+x-dev: &dev
+  build:
+    additional_contexts:
+      gnsshat: ${GNSSHAT_DIR:-../../gnsshat}
+  image: jp-gnss-hat:dev
+  pull_policy: build
+
+services:
+  gnss: *dev
+  visualization: *dev
