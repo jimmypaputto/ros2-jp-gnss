@@ -370,6 +370,7 @@ The receiver refreshes the spectrum about once per second, so `rf_spectrum` is s
 | `speed_over_ground` / `speed_accuracy` | `float32` | m/s |
 | `heading` / `heading_accuracy` | `float32` | degrees |
 | `horizontal_accuracy` / `vertical_accuracy` | `float32` | m |
+| `last_correction_age` | `uint8` | age of the RTK corrections used in the solution: 0=none, 1=<1 s, 2=1–2 s, 3=2–5 s, 4=5–10 s, 5=10–15 s, 6=15–20 s, 7=20–30 s, 8=30–45 s, 9=45–60 s, 10=60–90 s, 11=90–120 s, 12=≥120 s; always 0 on HATs other than RTK |
 | `satellites_used_in_fix` | `uint8` | satellites used in the navigation solution (`numSV`); the visible ones are `Navigation.satellites` |
 | `utc_hours`, `utc_minutes`, `utc_seconds` | `uint8` | seconds 0–60 |
 | `utc_nano` | `int32` | ns, signed: the epoch is hh:mm:ss + `utc_nano` |

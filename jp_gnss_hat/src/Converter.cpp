@@ -55,6 +55,10 @@ jp_gnss_hat_msgs::msg::PositionVelocityTime Converter::toPvt(
     msg.horizontal_accuracy = pvt.horizontalAccuracy;
     msg.vertical_accuracy   = pvt.verticalAccuracy;
 
+    // Only the RTK HAT reports it; elsewhere there are no corrections.
+    msg.last_correction_age = static_cast<uint8_t>(
+        pvt.lastCorrectionAge.value_or(ECorrectionAge::NotAvailable));
+
     msg.satellites_used_in_fix = pvt.satellitesUsedInFix;
 
     msg.utc_hours    = pvt.utc.hh;

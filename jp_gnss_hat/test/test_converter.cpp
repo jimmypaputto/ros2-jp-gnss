@@ -166,6 +166,24 @@ TEST_F(ConverterTest, NavigationAltitudeKeepsSubMillimetre)
     EXPECT_DOUBLE_EQ(converter_->toNavSatFix(nav).altitude, 130.1234);
 }
 
+TEST_F(ConverterTest, NavigationLastCorrectionAge)
+{
+    auto nav = makeNavigation();
+
+    nav.pvt.lastCorrectionAge = ECorrectionAge::Under1s;
+    EXPECT_EQ(converter_->toNavigation(nav).pvt.last_correction_age, 1);
+    nav.pvt.lastCorrectionAge = ECorrectionAge::From30To45s;
+    EXPECT_EQ(converter_->toNavigation(nav).pvt.last_correction_age, 8);
+    nav.pvt.lastCorrectionAge = ECorrectionAge::AtLeast120s;
+    EXPECT_EQ(converter_->toNavigation(nav).pvt.last_correction_age, 12);
+    nav.pvt.lastCorrectionAge = ECorrectionAge::NotAvailable;
+    EXPECT_EQ(converter_->toNavigation(nav).pvt.last_correction_age, 0);
+
+    // HATs other than RTK report no age at all.
+    nav.pvt.lastCorrectionAge = std::nullopt;
+    EXPECT_EQ(converter_->toNavigation(nav).pvt.last_correction_age, 0);
+}
+
 TEST_F(ConverterTest, NavigationDopFields)
 {
     const auto nav = makeNavigation();
