@@ -14,6 +14,9 @@ float64 altitude         # meters above ellipsoid
 float64 altitude_msl     # meters above mean sea level
 
 # Velocity
+float32 velocity_north     # m/s, NED
+float32 velocity_east      # m/s, NED
+float32 velocity_down      # m/s, NED
 float32 speed_over_ground  # m/s
 float32 speed_accuracy     # m/s
 float32 heading            # degrees

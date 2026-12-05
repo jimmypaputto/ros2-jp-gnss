@@ -6,7 +6,6 @@
 
 #include <algorithm>
 #include <chrono>
-#include <cmath>
 #include <utility>
 
 
@@ -45,6 +44,9 @@ jp_gnss_hat_msgs::msg::PositionVelocityTime Converter::toPvt(
     msg.altitude  = pvt.altitude;
     msg.altitude_msl = pvt.altitudeMSL;
 
+    msg.velocity_north    = pvt.velocityNorth;
+    msg.velocity_east     = pvt.velocityEast;
+    msg.velocity_down     = pvt.velocityDown;
     msg.speed_over_ground = pvt.speedOverGround;
     msg.speed_accuracy    = pvt.speedAccuracy;
     msg.heading           = pvt.heading;
@@ -307,12 +309,11 @@ geometry_msgs::msg::TwistWithCovarianceStamped Converter::toTwist(
     geometry_msgs::msg::TwistWithCovarianceStamped twist;
     twist.header = makeHeader();
 
-    // Decompose speed + heading into ENU linear velocity
-    const double heading_rad = pvt.heading * M_PI / 180.0;
-    const double speed = static_cast<double>(pvt.speedOverGround);
-    twist.twist.twist.linear.x = speed * std::sin(heading_rad); // East
-    twist.twist.twist.linear.y = speed * std::cos(heading_rad); // North
-    twist.twist.twist.linear.z = 0.0; // not available from PVT
+    // ENU from the NED velocity of NAV-PVT. Unlike speed over ground and
+    // heading it has a vertical part and stays valid when standing still.
+    twist.twist.twist.linear.x = pvt.velocityEast;
+    twist.twist.twist.linear.y = pvt.velocityNorth;
+    twist.twist.twist.linear.z = -pvt.velocityDown;
 
     // Angular velocity not available from GNSS
     twist.twist.twist.angular.x = 0.0;
@@ -322,14 +323,14 @@ geometry_msgs::msg::TwistWithCovarianceStamped Converter::toTwist(
     // Speed accuracy → diagonal covariance
     const double sVar =
         static_cast<double>(pvt.speedAccuracy * pvt.speedAccuracy);
-    // Not measured (vz, angular velocity): a large variance, because 0 would
-    // claim they are known to be exactly zero.
+    // Not measured (angular velocity): a large variance, because 0 would
+    // claim it is known to be exactly zero.
     constexpr double kUnknownVariance = 99.0;
     // 6×6 row-major, diagonal only
     twist.twist.covariance.fill(0.0);
     twist.twist.covariance[0]  = sVar;              // vx-vx
     twist.twist.covariance[7]  = sVar;              // vy-vy
-    twist.twist.covariance[14] = kUnknownVariance;  // vz-vz
+    twist.twist.covariance[14] = sVar;              // vz-vz
     twist.twist.covariance[21] = kUnknownVariance;  // roll rate
     twist.twist.covariance[28] = kUnknownVariance;  // pitch rate
     twist.twist.covariance[35] = kUnknownVariance;  // yaw rate

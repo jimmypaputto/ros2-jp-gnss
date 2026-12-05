@@ -366,6 +366,7 @@ The receiver refreshes the spectrum about once per second, so `rf_spectrum` is s
 | `fix_type` | `uint8` | 0=NoFix, 1=DR, 2=2D, 3=3D, 4=GNSS+DR, 5=TimeOnly |
 | `latitude` / `longitude` | `float64` | degrees |
 | `altitude` / `altitude_msl` | `float64` | meters (ellipsoid / MSL); on the RTK HAT from UBX-NAV-HPPOSLLH, 0.1 mm resolution |
+| `velocity_north` / `velocity_east` / `velocity_down` | `float32` | m/s, NED |
 | `speed_over_ground` / `speed_accuracy` | `float32` | m/s |
 | `heading` / `heading_accuracy` | `float32` | degrees |
 | `horizontal_accuracy` / `vertical_accuracy` | `float32` | m |
@@ -463,7 +464,7 @@ Their `header.frame_id` — like that of every message the node publishes — is
 | PVT horizontal/vertical accuracy (m) | `NavSatFix.position_covariance` | Diagonal, σ² = acc_m² |
 | PVT fix_quality, fix_status | `NavSatFix.status` | Invalid→NO_FIX, GPS/PPS/DR→FIX, DGNSS→SBAS_FIX, RTK→GBAS_FIX; `fix_status` Void (gnssFixOK clear, e.g. outside the `navigation_filters` masks)→NO_FIX |
 | Satellites with `used_in_fix` | `NavSatFix.status.service` | GPS/Galileo/GLONASS/BeiDou flags |
-| PVT speed + heading | `TwistWithCovarianceStamped` | Decomposed to ENU: vx=speed×sin(heading), vy=speed×cos(heading); variance speed_accuracy². vz and angular velocity are not measured: variance 99 |
+| PVT velocity_north / velocity_east / velocity_down | `TwistWithCovarianceStamped` | ENU from NED: vx=velocity_east, vy=velocity_north, vz=−velocity_down; variance speed_accuracy² on all three. Angular velocity is not measured: variance 99 |
 | PVT UTC time/date | `TimeReference` | `time_ref` = date + hh:mm:ss + `utc_nano`, to the nanosecond; published only when both `utc_valid` and `date_valid` are true |
 
 ## Lifecycle

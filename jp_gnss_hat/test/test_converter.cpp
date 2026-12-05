@@ -2,8 +2,6 @@
  * Jimmy Paputto 2026
  */
 
-#include <cmath>
-
 #include <gtest/gtest.h>
 
 #include <rclcpp/rclcpp.hpp>
@@ -44,6 +42,9 @@ protected:
         nav.pvt.longitude = 21.0122;
         nav.pvt.altitude = 130.0;
         nav.pvt.altitudeMSL = 125.0;
+        nav.pvt.velocityNorth = 0.0f;
+        nav.pvt.velocityEast = 1.5f;
+        nav.pvt.velocityDown = 0.0f;
         nav.pvt.speedOverGround = 1.5f;
         nav.pvt.speedAccuracy = 0.1f;
         nav.pvt.heading = 90.0f;
@@ -139,6 +140,9 @@ TEST_F(ConverterTest, NavigationPvtFields)
     EXPECT_DOUBLE_EQ(msg.pvt.longitude, 21.0122);
     EXPECT_DOUBLE_EQ(msg.pvt.altitude, 130.0);
     EXPECT_DOUBLE_EQ(msg.pvt.altitude_msl, 125.0);
+    EXPECT_FLOAT_EQ(msg.pvt.velocity_north, 0.0f);
+    EXPECT_FLOAT_EQ(msg.pvt.velocity_east, 1.5f);
+    EXPECT_FLOAT_EQ(msg.pvt.velocity_down, 0.0f);
     EXPECT_FLOAT_EQ(msg.pvt.speed_over_ground, 1.5f);
     EXPECT_FLOAT_EQ(msg.pvt.heading, 90.0f);
     EXPECT_EQ(msg.pvt.satellites_used_in_fix, 12);
@@ -373,20 +377,17 @@ TEST_F(ConverterTest, NavSatFixServiceDetection)
 
 // --- toTwist ---
 
-TEST_F(ConverterTest, TwistSpeedDecomposition)
+TEST_F(ConverterTest, TwistIsEnuFromNed)
 {
-    const auto nav = makeNavigation();
+    auto nav = makeNavigation();
+    nav.pvt.velocityNorth = 1.5f;
+    nav.pvt.velocityEast = -0.5f;
+    nav.pvt.velocityDown = 0.2f;
     const auto twist = converter_->toTwist(nav.pvt);
 
-    // heading = 90° → sin(90°) = 1, cos(90°) ≈ 0
-    // speed = 1.5 m/s
-    const double heading_rad = 90.0 * M_PI / 180.0;
-    const double expectedX = 1.5 * std::sin(heading_rad);  // East ~1.5
-    const double expectedY = 1.5 * std::cos(heading_rad);  // North ~0
-
-    EXPECT_NEAR(twist.twist.twist.linear.x, expectedX, 1e-6);
-    EXPECT_NEAR(twist.twist.twist.linear.y, expectedY, 1e-6);
-    EXPECT_DOUBLE_EQ(twist.twist.twist.linear.z, 0.0);
+    EXPECT_NEAR(twist.twist.twist.linear.x, -0.5, 1e-6);  // East
+    EXPECT_NEAR(twist.twist.twist.linear.y, 1.5, 1e-6);   // North
+    EXPECT_NEAR(twist.twist.twist.linear.z, -0.2, 1e-6);  // Up
 }
 
 TEST_F(ConverterTest, TwistCovariance)
@@ -397,7 +398,7 @@ TEST_F(ConverterTest, TwistCovariance)
     const double sVar = 0.1 * 0.1;  // speedAccuracy = 0.1
     EXPECT_NEAR(twist.twist.covariance[0], sVar, 1e-6);   // vx-vx
     EXPECT_NEAR(twist.twist.covariance[7], sVar, 1e-6);   // vy-vy
-    EXPECT_DOUBLE_EQ(twist.twist.covariance[14], 99.0);    // vz-vz
+    EXPECT_NEAR(twist.twist.covariance[14], sVar, 1e-6);  // vz-vz
     // Angular velocity is not measured: unknown, not "exactly zero"
     EXPECT_DOUBLE_EQ(twist.twist.covariance[21], 99.0);
     EXPECT_DOUBLE_EQ(twist.twist.covariance[28], 99.0);
