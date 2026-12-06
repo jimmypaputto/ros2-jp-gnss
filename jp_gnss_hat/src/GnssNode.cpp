@@ -156,7 +156,7 @@ GnssNode::CallbackReturn GnssNode::on_configure(
         rtk_ = std::make_unique<RtkBridge>(*this, config_.frameId());
         const bool rtkInitialized = rtk_->initialize(
             config_.gnssConfig(),
-            *hat_,
+            hat_->rtk(),
             topics_.rtkCorrections,
             config_.ntrip()
         );

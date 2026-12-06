@@ -179,8 +179,8 @@ TEST_F(ConverterTest, NavigationLastCorrectionAge)
     nav.pvt.lastCorrectionAge = ECorrectionAge::NotAvailable;
     EXPECT_EQ(converter_->toNavigation(nav).pvt.last_correction_age, 0);
 
-    // HATs other than RTK report no age at all.
-    nav.pvt.lastCorrectionAge = std::nullopt;
+    // Without corrections the age is NotAvailable, the zero of the enum.
+    nav.pvt = PositionVelocityTime{};
     EXPECT_EQ(converter_->toNavigation(nav).pvt.last_correction_age, 0);
 }
 

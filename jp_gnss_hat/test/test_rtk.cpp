@@ -243,7 +243,8 @@ TEST(RtkYamlRoundTrip, BaseTinyCorrections)
 {
     const auto cfg = RtkBridge::fromYaml(YAML::Load(
         "mode: base\nbase: {type: survey_in, corrections: tiny}"));
-    ASSERT_EQ(cfg.corrections, ERtkCorrections::Tiny);
+    ASSERT_TRUE(cfg.base.has_value());
+    ASSERT_EQ(cfg.base->corrections, ERtkCorrections::Tiny);
 
     YAML::Emitter out;
     out << YAML::BeginMap;
@@ -251,8 +252,9 @@ TEST(RtkYamlRoundTrip, BaseTinyCorrections)
     out << YAML::EndMap;
 
     const YAML::Node reloaded = YAML::Load(out.c_str());
-    EXPECT_EQ(RtkBridge::fromYaml(reloaded["rtk"]).corrections,
-              ERtkCorrections::Tiny);
+    const auto restored = RtkBridge::fromYaml(reloaded["rtk"]);
+    ASSERT_TRUE(restored.base.has_value());
+    EXPECT_EQ(restored.base->corrections, ERtkCorrections::Tiny);
 }
 
 TEST(RtkMsgRoundTrip, BaseTinyCorrections)
@@ -263,7 +265,8 @@ TEST(RtkMsgRoundTrip, BaseTinyCorrections)
     msg.rtk_corrections = 1;
 
     const auto cfg = RtkBridge::fromMsg(msg);
-    EXPECT_EQ(cfg.corrections, ERtkCorrections::Tiny);
+    ASSERT_TRUE(cfg.base.has_value());
+    EXPECT_EQ(cfg.base->corrections, ERtkCorrections::Tiny);
 
     jp_gnss_hat_msgs::msg::GnssConfig restored{};
     RtkBridge::toMsg(cfg, restored);
@@ -350,12 +353,17 @@ TEST(RtkYamlValidation, RoverIgnoresBaseSection)
 
 TEST(RtkYamlValidation, CorrectionsDefaultToFull)
 {
-    EXPECT_EQ(RtkBridge::fromYaml(YAML::Load(
-        "mode: base\nbase: {type: survey_in}")).corrections,
-        ERtkCorrections::Full);
-    EXPECT_EQ(RtkBridge::fromYaml(YAML::Load(
-        "mode: rover\nbase: {type: survey_in, corrections: tiny}")).corrections,
-        ERtkCorrections::Full);
+    const auto cfg = RtkBridge::fromYaml(YAML::Load(
+        "mode: base\nbase: {type: survey_in}"));
+    ASSERT_TRUE(cfg.base.has_value());
+    EXPECT_EQ(cfg.base->corrections, ERtkCorrections::Full);
+}
+
+TEST(RtkYamlValidation, RoverHasNoCorrectionsSet)
+{
+    const auto cfg = RtkBridge::fromYaml(YAML::Load(
+        "mode: rover\nbase: {type: survey_in, corrections: tiny}"));
+    EXPECT_FALSE(cfg.base.has_value());
 }
 
 TEST(RtkYamlValidation, UnknownCorrectionsThrows)
@@ -405,40 +413,11 @@ TEST(RtkMsgValidation, UnknownBaseTypeThrows)
 
 using Epoch = std::vector<std::vector<uint8_t>>;
 
+// Hands out the epochs given to push() one by one, as gnsshat hands out each
+// whole epoch of the base once; waits like gnsshat until the stop token.
 class FakeBase final : public IBase
 {
 public:
-    Epoch getCorrections() override { return {}; }
-    std::vector<uint8_t> getRtcm3Frame(const uint16_t) override { return {}; }
-};
-
-class FakeRover final : public IRover
-{
-public:
-    void applyCorrections(const Epoch&) override {}
-};
-
-class FakeRtk final : public IRtk
-{
-public:
-    explicit FakeRtk(const ERtkMode mode) : mode_(mode) {}
-
-    IBase* base() override { return mode_ == ERtkMode::Base ? &base_ : nullptr; }
-    IRover* rover() override { return mode_ == ERtkMode::Rover ? &rover_ : nullptr; }
-
-private:
-    ERtkMode mode_;
-    FakeBase base_;
-    FakeRover rover_;
-};
-
-// Hands out the epochs given to push() one by one, as gnsshat hands out each
-// whole epoch of the base once; waits like gnsshat until the stop token.
-class FakeHat final : public IGnssHat
-{
-public:
-    explicit FakeHat(const ERtkMode mode) : rtk_(mode) {}
-
     void push(const Epoch& epoch)
     {
         std::lock_guard lock(mutex_);
@@ -458,8 +437,10 @@ public:
         return stoppedWaits_;
     }
 
+    Epoch getCorrections() const override { return {}; }
+
     std::optional<Epoch> waitAndGetFreshCorrections(
-        std::stop_token stop) override
+        std::stop_token stop) const override
     {
         std::unique_lock lock(mutex_);
         ++waits_;
@@ -473,46 +454,39 @@ public:
         return epoch;
     }
 
-    IRtk* rtk() override { return &rtk_; }
-
-    bool start(const GnssConfig&) override { return true; }
-    std::string_view name() const override { return "L1/L5 GNSS RTK HAT"; }
-    Navigation navigation() const override { return Navigation(); }
-    std::optional<Navigation> waitAndGetFreshNavigation(std::stop_token) override
+    std::vector<uint8_t> getRtcm3Frame(const uint16_t) const override
     {
-        return std::nullopt;
+        return {};
     }
-    void hardResetUbloxSom_ColdStart() const override {}
-    void softResetUbloxSom_HotStart() override {}
-    bool startForwardForGpsd() override { return false; }
-    void stopForwardForGpsd() override {}
-    void joinForwardForGpsd() override {}
-    std::string getGpsdDevicePath() const override { return {}; }
-    bool enableTimepulse() override { return false; }
-    void disableTimepulse() override {}
-    bool timepulse(std::stop_token) override { return false; }
-    std::optional<TimeMark> timeMark() const override { return std::nullopt; }
-    std::optional<TimeMark> waitAndGetFreshTimeMark(std::stop_token) override
-    {
-        return std::nullopt;
-    }
-    SystemHealth systemHealth() const override { return {}; }
-    std::string swVersion() const override { return {}; }
-    std::string hwVersion() const override { return {}; }
-    std::vector<std::string> monVerExtensions() const override { return {}; }
-    EWaitResult waitForEvent(EHatEvent, std::chrono::milliseconds) override
-    {
-        return EWaitResult::Stopped;
-    }
-    void shutdown() override {}
 
 private:
-    FakeRtk rtk_;
     mutable std::mutex mutex_;
-    std::condition_variable_any changed_;
-    std::deque<Epoch> epochs_;
-    size_t waits_{0};
-    size_t stoppedWaits_{0};
+    mutable std::condition_variable_any changed_;
+    mutable std::deque<Epoch> epochs_;
+    mutable size_t waits_{0};
+    mutable size_t stoppedWaits_{0};
+};
+
+class FakeRover final : public IRover
+{
+public:
+    void applyCorrections(const Epoch&) override {}
+};
+
+class FakeRtk final : public IRtk
+{
+public:
+    explicit FakeRtk(const ERtkMode mode) : mode_(mode) {}
+
+    IBase* base() override { return mode_ == ERtkMode::Base ? &base_ : nullptr; }
+    IRover* rover() override { return mode_ == ERtkMode::Rover ? &rover_ : nullptr; }
+
+    FakeBase& fakeBase() { return base_; }
+
+private:
+    ERtkMode mode_;
+    FakeBase base_;
+    FakeRover rover_;
 };
 
 class RtkCorrectionsThread : public ::testing::Test
@@ -542,7 +516,7 @@ protected:
         GnssConfig config{};
         config.rtk = RtkConfig{.mode = mode};
         if (mode == ERtkMode::Base)
-            config.rtk->base = BaseConfig{.mode = BaseConfig::SurveyIn{}};
+            config.rtk->base = RtkBaseConfig{.mode = BaseConfig::SurveyIn{}};
         return config;
     }
 
@@ -568,10 +542,11 @@ protected:
 
 TEST_F(RtkCorrectionsThread, BasePublishesEveryEpochOnceUntilStopped)
 {
-    FakeHat hat(ERtkMode::Base);
+    FakeRtk rtk(ERtkMode::Base);
+    FakeBase& base = rtk.fakeBase();
     RtkBridge bridge(*node_, "gnss_link");
     ASSERT_TRUE(bridge.initialize(
-        configFor(ERtkMode::Base), hat, kTopic, std::nullopt));
+        configFor(ERtkMode::Base), &rtk, kTopic, std::nullopt));
     node_->configure();
     node_->activate();
     ASSERT_TRUE(spinUntil([this] { return sub_->get_publisher_count() > 0; },
@@ -586,14 +561,14 @@ TEST_F(RtkCorrectionsThread, BasePublishesEveryEpochOnceUntilStopped)
     };
     for (size_t i = 0; i < epochs.size(); ++i)
     {
-        hat.push(epochs[i]);
+        base.push(epochs[i]);
         ASSERT_TRUE(spinUntil(
             [this, i] { return received_.size() == i + 1; }, kTimeout))
             << "epoch " << i;
     }
     // Back in the wait for the next epoch, with nothing published meanwhile.
     ASSERT_TRUE(spinUntil(
-        [&hat, &epochs] { return hat.waits() == epochs.size() + 1; },
+        [&base, &epochs] { return base.waits() == epochs.size() + 1; },
         kTimeout));
     spinUntil([] { return false; }, std::chrono::milliseconds(200));
 
@@ -608,24 +583,24 @@ TEST_F(RtkCorrectionsThread, BasePublishesEveryEpochOnceUntilStopped)
 
     // Returns without a further epoch: the stop token ends the wait.
     bridge.stopCorrectionsThread();
-    EXPECT_EQ(hat.stoppedWaits(), 1u);
+    EXPECT_EQ(base.stoppedWaits(), 1u);
 
-    hat.push(epochs[0]);
+    base.push(epochs[0]);
     spinUntil([] { return false; }, std::chrono::milliseconds(200));
     EXPECT_EQ(received_.size(), epochs.size());
-    EXPECT_EQ(hat.waits(), epochs.size() + 1);
+    EXPECT_EQ(base.waits(), epochs.size() + 1);
 }
 
 TEST_F(RtkCorrectionsThread, RoverStartsNoThread)
 {
-    FakeHat hat(ERtkMode::Rover);
+    FakeRtk rtk(ERtkMode::Rover);
     RtkBridge bridge(*node_, "gnss_link");
     ASSERT_TRUE(bridge.initialize(
-        configFor(ERtkMode::Rover), hat, kTopic, std::nullopt));
+        configFor(ERtkMode::Rover), &rtk, kTopic, std::nullopt));
 
     bridge.startCorrectionsThread();
     bridge.stopCorrectionsThread();
-    EXPECT_EQ(hat.waits(), 0u);
+    EXPECT_EQ(rtk.fakeBase().waits(), 0u);
 }
 
 }  // JimmyPaputto::test

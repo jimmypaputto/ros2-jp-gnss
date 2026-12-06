@@ -387,7 +387,7 @@ The receiver refreshes the spectrum about once per second, so `rf_spectrum` is s
 | `speed_over_ground` / `speed_accuracy` | `float32` | m/s |
 | `heading` / `heading_accuracy` | `float32` | degrees |
 | `horizontal_accuracy` / `vertical_accuracy` | `float32` | m |
-| `last_correction_age` | `uint8` | age of the RTK corrections used in the solution: 0=none, 1=<1 s, 2=1–2 s, 3=2–5 s, 4=5–10 s, 5=10–15 s, 6=15–20 s, 7=20–30 s, 8=30–45 s, 9=45–60 s, 10=60–90 s, 11=90–120 s, 12=≥120 s; always 0 on HATs other than RTK |
+| `last_correction_age` | `uint8` | age of the RTK corrections used in the solution: 0=no corrections, 1=<1 s, 2=1–2 s, 3=2–5 s, 4=5–10 s, 5=10–15 s, 6=15–20 s, 7=20–30 s, 8=30–45 s, 9=45–60 s, 10=60–90 s, 11=90–120 s, 12=≥120 s |
 | `satellites_used_in_fix` | `uint8` | satellites used in the navigation solution (`numSV`); the visible ones are `Navigation.satellites` |
 | `utc_hours`, `utc_minutes`, `utc_seconds` | `uint8` | seconds 0–60 |
 | `utc_nano` | `int32` | ns, signed: the epoch is hh:mm:ss + `utc_nano` |
@@ -492,7 +492,7 @@ Their `header.frame_id` — like that of every message the node publishes — is
 | Transition | Action |
 |------------|--------|
 | `configure` | `IGnssHat::create()`, soft reset, load YAML (or pending config), `hat->start()`, create publishers, init RTK bridge and NTRIP link |
-| `activate` | Start `std::jthread` running `navigationLoop()` — blocks on `hat->waitAndGetFreshNavigation(stop_token)`; on an RTK base also the corrections thread, blocking on `hat->waitAndGetFreshCorrections(stop_token)` |
+| `activate` | Start `std::jthread` running `navigationLoop()` — blocks on `hat->waitAndGetFreshNavigation(stop_token)`; on an RTK base also the corrections thread, blocking on `hat->rtk()->base()->waitAndGetFreshCorrections(stop_token)` |
 | `deactivate` | `request_stop()` + `join()` on both threads — the stop token ends the wait at once, without waiting for the next epoch |
 | `cleanup` | Reset all publishers, converter, RTK bridge (closes the NTRIP connection), HAT pointer |
 | `shutdown` | Defensive cleanup from any state |
@@ -512,7 +512,7 @@ ros2 lifecycle set /jp_gnss_hat cleanup
 
 NEO-F9P only. Corrections flow over `/gnss/rtk/corrections` (`RtkCorrections` message — vector of raw RTCM3 frames). DDS handles discovery and transport between base and rover nodes.
 
-**Base** — a thread of its own waits on `hat->waitAndGetFreshCorrections()` and publishes every complete epoch of the base as one `RtkCorrections` message: the MSM messages of the chosen set for the constellations in use (the receiver sends only those) plus 1005 and 1230 when they come. Nothing is published until the base starts sending, e.g. before survey-in ends. `rtk.base.corrections` (GnssConfig `rtk_corrections`, gnsshat `RtkConfig::corrections`) picks the set:
+**Base** — a thread of its own waits on `hat->rtk()->base()->waitAndGetFreshCorrections()` and publishes every complete epoch of the base as one `RtkCorrections` message: the MSM messages of the chosen set for the constellations in use (the receiver sends only those) plus 1005 and 1230 when they come. Nothing is published until the base starts sending, e.g. before survey-in ends. `rtk.base.corrections` (GnssConfig `rtk_corrections`, gnsshat `RtkBaseConfig::corrections`) picks the set:
 
 | Value | RTCM3 messages |
 |-------|----------------|

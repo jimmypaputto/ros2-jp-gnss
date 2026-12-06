@@ -178,7 +178,7 @@ TEST(ConfigLoad, FullYaml)
         std::get<BaseConfig::SurveyIn>(cfg.gnssConfig().rtk->base->mode);
     EXPECT_EQ(si.minimumObservationTime_s, 120u);
     EXPECT_DOUBLE_EQ(si.requiredPositionAccuracy_m, 1.5);
-    EXPECT_EQ(cfg.gnssConfig().rtk->corrections, ERtkCorrections::Tiny);
+    EXPECT_EQ(cfg.gnssConfig().rtk->base->corrections, ERtkCorrections::Tiny);
 
     // Navigation filters: unset keys stay unset
     using FixMode = GnssConfig::NavigationFilters::FixMode;
@@ -577,7 +577,7 @@ TEST(ConfigRoundTrip, SaveLoadFull)
     EXPECT_EQ(rSi.minimumObservationTime_s, oSi.minimumObservationTime_s);
     EXPECT_DOUBLE_EQ(rSi.requiredPositionAccuracy_m,
                      oSi.requiredPositionAccuracy_m);
-    EXPECT_EQ(r.rtk->corrections, ERtkCorrections::Tiny);
+    EXPECT_EQ(r.rtk->base->corrections, ERtkCorrections::Tiny);
 
     expectNavigationFiltersEq(r.navigationFilters, o.navigationFilters);
 }
@@ -619,7 +619,8 @@ TEST(ConfigMsgRoundTrip, FullConfig)
 
     ASSERT_EQ(r.rtk.has_value(), o.rtk.has_value());
     EXPECT_EQ(r.rtk->mode, o.rtk->mode);
-    EXPECT_EQ(r.rtk->corrections, ERtkCorrections::Tiny);
+    ASSERT_TRUE(r.rtk->base.has_value());
+    EXPECT_EQ(r.rtk->base->corrections, ERtkCorrections::Tiny);
 
     expectNavigationFiltersEq(r.navigationFilters, o.navigationFilters);
 }

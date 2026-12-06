@@ -20,24 +20,23 @@ RtkBridge::RtkBridge(
 {
 }
 
-// The corrections thread uses the publisher, the NTRIP link and the HAT, so
+// The corrections thread uses the publisher, the NTRIP link and the base, so
 // it stops first.
 RtkBridge::~RtkBridge()
 {
     stopCorrectionsThread();
     ntripRover_.reset();
     ntripBase_.reset();
-    hat_ = nullptr;
+    rtkBase_ = nullptr;
     rover_ = nullptr;
     sub_.reset();
     pub_.reset();
 }
 
-bool RtkBridge::initialize(const GnssConfig& config, IGnssHat& hat,
+bool RtkBridge::initialize(const GnssConfig& config, IRtk* rtk,
     const std::string& correctionsTopic,
     const std::optional<NtripConfig>& ntrip)
 {
-    IRtk* rtk = hat.rtk();
     if (!rtk)
     {
         RCLCPP_ERROR(node_.get_logger(),
@@ -54,12 +53,12 @@ bool RtkBridge::initialize(const GnssConfig& config, IGnssHat& hat,
 
     if (config.rtk->mode == ERtkMode::Base && rtk->base())
     {
-        hat_ = &hat;
+        rtkBase_ = rtk->base();
         pub_ = node_.create_publisher<jp_gnss_hat_msgs::msg::RtkCorrections>(
             correctionsTopic, 10);
         RCLCPP_INFO(node_.get_logger(),
             "RTK Base mode - publishing %s corrections",
-            correctionsName(config.rtk->corrections));
+            correctionsName(config.rtk->base->corrections));
 
         if (ntrip)
         {
@@ -117,7 +116,7 @@ void RtkBridge::stopCorrectionsThread()
 // token ends the wait at once, so join() does not wait for the next epoch.
 void RtkBridge::publishCorrections(std::stop_token stopToken)
 {
-    while (const auto frames = hat_->waitAndGetFreshCorrections(stopToken))
+    while (const auto frames = rtkBase_->waitAndGetFreshCorrections(stopToken))
     {
         jp_gnss_hat_msgs::msg::RtkCorrections msg;
         msg.header.stamp = node_.now();
@@ -188,7 +187,7 @@ RtkConfig RtkBridge::fromYaml(const YAML::Node& rtkNode)
             "min_observation_time_s", "rtk.base.min_observation_time_s", 60);
         si.requiredPositionAccuracy_m = yaml::value<double>(base,
             "required_accuracy_m", "rtk.base.required_accuracy_m", 2.0);
-        cfg.base = BaseConfig{.mode = si};
+        cfg.base = RtkBaseConfig{.mode = si};
     }
     else if (baseType == "fixed_ecef")
     {
@@ -200,7 +199,7 @@ RtkConfig RtkBridge::fromYaml(const YAML::Node& rtkNode)
         fp.position = ecef;
         fp.positionAccuracy_m = yaml::value<double>(base,
             "position_accuracy_m", "rtk.base.position_accuracy_m", 0.01);
-        cfg.base = BaseConfig{.mode = fp};
+        cfg.base = RtkBaseConfig{.mode = fp};
     }
     else if (baseType == "fixed_lla")
     {
@@ -215,7 +214,7 @@ RtkConfig RtkBridge::fromYaml(const YAML::Node& rtkNode)
         fp.position = lla;
         fp.positionAccuracy_m = yaml::value<double>(base,
             "position_accuracy_m", "rtk.base.position_accuracy_m", 0.01);
-        cfg.base = BaseConfig{.mode = fp};
+        cfg.base = RtkBaseConfig{.mode = fp};
     }
     else
     {
@@ -227,9 +226,9 @@ RtkConfig RtkBridge::fromYaml(const YAML::Node& rtkNode)
     const auto corrections = yaml::value<std::string>(
         base, "corrections", "rtk.base.corrections", "full");
     if (corrections == "full")
-        cfg.corrections = ERtkCorrections::Full;
+        cfg.base->corrections = ERtkCorrections::Full;
     else if (corrections == "tiny")
-        cfg.corrections = ERtkCorrections::Tiny;
+        cfg.base->corrections = ERtkCorrections::Tiny;
     else
         yaml::fail("rtk.base.corrections",
             "expected \"full\" or \"tiny\", got \"" + corrections + "\"");
@@ -292,7 +291,7 @@ void RtkBridge::toYaml(YAML::Emitter& out, const RtkConfig& cfg,
                 << YAML::Value << fp.positionAccuracy_m;
         }
         out << YAML::Key << "corrections"
-            << YAML::Value << correctionsName(cfg.corrections);
+            << YAML::Value << correctionsName(cfg.base->corrections);
         out << YAML::EndMap;
     }
 
@@ -305,9 +304,9 @@ void RtkBridge::toYaml(YAML::Emitter& out, const RtkConfig& cfg,
 void RtkBridge::toMsg(const RtkConfig& cfg, jp_gnss_hat_msgs::msg::GnssConfig& msg)
 {
     msg.rtk_mode = static_cast<uint8_t>(cfg.mode);
-    msg.rtk_corrections = static_cast<uint8_t>(cfg.corrections);
     if (cfg.base)
     {
+        msg.rtk_corrections = static_cast<uint8_t>(cfg.base->corrections);
         const auto& baseMode = cfg.base->mode;
         if (std::holds_alternative<BaseConfig::SurveyIn>(baseMode))
         {
@@ -366,14 +365,12 @@ RtkConfig RtkBridge::fromMsg(const jp_gnss_hat_msgs::msg::GnssConfig& msg)
     if (cfg.mode != ERtkMode::Base)
         return cfg;
 
-    cfg.corrections = static_cast<ERtkCorrections>(msg.rtk_corrections);
-
     if (msg.rtk_base_type == 0)
     {
         BaseConfig::SurveyIn si;
         si.minimumObservationTime_s = msg.rtk_min_observation_time_s;
         si.requiredPositionAccuracy_m = msg.rtk_required_accuracy_m;
-        cfg.base = BaseConfig{.mode = si};
+        cfg.base = RtkBaseConfig{.mode = si};
     }
     else if (msg.rtk_base_type == 1)
     {
@@ -384,7 +381,7 @@ RtkConfig RtkBridge::fromMsg(const jp_gnss_hat_msgs::msg::GnssConfig& msg)
         ecef.z_m = msg.rtk_ecef_z_m;
         fp.position = ecef;
         fp.positionAccuracy_m = msg.rtk_position_accuracy_m;
-        cfg.base = BaseConfig{.mode = fp};
+        cfg.base = RtkBaseConfig{.mode = fp};
     }
     else if (msg.rtk_base_type == 2)
     {
@@ -395,7 +392,7 @@ RtkConfig RtkBridge::fromMsg(const jp_gnss_hat_msgs::msg::GnssConfig& msg)
         lla.height_m = msg.rtk_lla_height_m;
         fp.position = lla;
         fp.positionAccuracy_m = msg.rtk_position_accuracy_m;
-        cfg.base = BaseConfig{.mode = fp};
+        cfg.base = RtkBaseConfig{.mode = fp};
     }
     else
     {
@@ -403,6 +400,8 @@ RtkConfig RtkBridge::fromMsg(const jp_gnss_hat_msgs::msg::GnssConfig& msg)
             "Invalid rtk_base_type: " + std::to_string(msg.rtk_base_type) +
             " (0=survey_in, 1=fixed_ecef, 2=fixed_lla)");
     }
+
+    cfg.base->corrections = static_cast<ERtkCorrections>(msg.rtk_corrections);
 
     return cfg;
 }

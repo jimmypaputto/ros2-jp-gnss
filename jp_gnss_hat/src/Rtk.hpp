@@ -32,7 +32,7 @@ public:
     RtkBridge(rclcpp_lifecycle::LifecycleNode& node, const std::string& frameId);
     ~RtkBridge();
 
-    bool initialize(const GnssConfig& config, IGnssHat& hat,
+    bool initialize(const GnssConfig& config, IRtk* rtk,
         const std::string& correctionsTopic,
         const std::optional<NtripConfig>& ntrip);
     void updatePosition(const PositionVelocityTime& pvt);
@@ -55,7 +55,7 @@ private:
 
     rclcpp_lifecycle::LifecycleNode& node_;
     std::string frameId_;
-    IGnssHat* hat_{nullptr};
+    const IBase* rtkBase_{nullptr};
     IRover* rover_{nullptr};
     // Only a base has a publisher.
     rclcpp_lifecycle::LifecyclePublisher<
