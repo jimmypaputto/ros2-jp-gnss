@@ -2,7 +2,7 @@
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>jp_gnss_hat</name>
-  <version>2.0.0</version>
+  <version>1.0.0</version>
   <description>
     ROS2 driver node for Jimmy Paputto GNSS HAT family:
     L1 GNSS HAT (NEO-M9N), L1/L5 GNSS TIME HAT (NEO-F10T),

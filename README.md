@@ -348,10 +348,9 @@ ros2 service call /gnss/set_config jp_gnss_hat_msgs/srv/SetGnssConfig \
 
 ## Messages
 
-Since 2.0.0 all interfaces are in `jp_gnss_hat_msgs` (before: `jp_gnss_hat`), `Navigation` has `hat_name`, and every header carries the configured `frame_id` instead of the HAT name.
+The packages are in beta (1.0.0): the interfaces can still change without a deprecation period. Recent changes — update the code that uses these fields:
 
-Changed after 2.0.0 — update the code that uses these fields:
-
+- All interfaces are in `jp_gnss_hat_msgs` (before: `jp_gnss_hat`), `Navigation` has `hat_name`, and every header carries the configured `frame_id` instead of the HAT name
 - `PositionVelocityTime.visible_satellites` is now `satellites_used_in_fix`. It always held the satellites used in the navigation solution, not the visible ones
 - `PositionVelocityTime.altitude` and `altitude_msl` are `float64` instead of `float32`, which keeps the 0.1 mm resolution of the RTK HAT at any height
 - `GnssConfig` has `has_constellations` and `constellations` (new message `Constellations`). A `SetGnssConfig` request without them runs with all the systems of the HAT
