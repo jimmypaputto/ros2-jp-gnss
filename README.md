@@ -251,7 +251,7 @@ rtk:                           # optional — omit to disable
 
 ### Measurement Rate
 
-gnsshat rejects a `measurement_rate_hz` above the limit that the u-blox data sheet gives for the HAT and the constellations in use, so `configure` fails with `Failed to start GNSS HAT` in the node log and the reason (`[GnssConfig] Invalid measurement rate ...`) on stderr. With all the constellations of the HAT the limit is 25 Hz on the L1 GNSS HAT, 7 Hz on the RTK HAT and 8 Hz on the TIME HAT; fewer constellations allow more on the RTK and TIME HAT, see [Measurement rate limits](https://github.com/jimmypaputto/gnsshat#measurement-rate-limits) in the gnsshat README. The shipped `gnss_config.yaml` uses 5 Hz, which every HAT accepts.
+gnsshat rejects a `measurement_rate_hz` above the limit that the u-blox data sheet gives for the HAT and the constellations in use, so `configure` fails with `Failed to start GNSS HAT` in the node log and the reason (`[GnssConfig] Invalid measurement rate ...`) on stderr. With all the constellations of the HAT the limit is 25 Hz on the L1 GNSS HAT, 7 Hz on the RTK HAT and 8 Hz on the TIME HAT; fewer constellations allow more on the RTK and TIME HAT, see [Measurement rate limits](https://github.com/jimmypaputto/gnsshat#measurement-rate-limits) in the gnsshat README. The shipped `gnss_config.yaml` and the examples in `config/examples/` use at most 5 Hz, which every HAT accepts.
 
 ### Constellations
 

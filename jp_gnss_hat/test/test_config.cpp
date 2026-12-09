@@ -427,8 +427,10 @@ TEST(ConfigShipped, NoTimepulseExampleDisablesPin)
     EXPECT_FALSE(cfg.gnssConfig().timepulsePinConfig.active);
 }
 
-TEST(ConfigShipped, AllConfigsLoad)
+TEST(ConfigShipped, AllConfigsLoadWithinEveryHatRate)
 {
+    // Lowest limit with all constellations: the RTK HAT takes up to 7 Hz.
+    constexpr uint16_t maxRateOnEveryHat_Hz = 7;
     const fs::path root = fs::path(JP_GNSS_HAT_SOURCE_DIR) / "config";
     size_t loaded = 0;
     for (const auto& dir : {root, root / "examples"})
@@ -440,6 +442,8 @@ TEST(ConfigShipped, AllConfigsLoad)
             SCOPED_TRACE(entry.path().string());
             Config cfg;
             EXPECT_NO_THROW(cfg.loadFromYaml(entry.path().string()));
+            EXPECT_LE(cfg.gnssConfig().measurementRate_Hz,
+                maxRateOnEveryHat_Hz);
             ++loaded;
         }
     }
