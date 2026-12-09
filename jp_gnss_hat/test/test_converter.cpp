@@ -53,8 +53,10 @@ protected:
         nav.pvt.verticalAccuracy = 2.0f;    // m
         nav.pvt.satellitesUsedInFix = 12;
         nav.pvt.utc = {.hh = 14, .mm = 30, .ss = 45, .nano = 400'000'123,
-                       .valid = true, .accuracy = 20};
-        nav.pvt.date = {.day = 15, .month = 3, .year = 2026, .valid = true};
+                       .valid = true, .fullyResolved = true, .confirmed = true,
+                       .accuracy = 20};
+        nav.pvt.date = {.day = 15, .month = 3, .year = 2026, .valid = true,
+                        .confirmed = true};
 
         nav.dop.iTOW = 52245400;
         nav.dop.geometric = 1.2f;
