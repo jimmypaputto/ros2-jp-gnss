@@ -167,7 +167,7 @@ ros2 launch jp_gnss_hat gnss.launch.py config_file:=/path/to/gnss_config.yaml
 ```
 
 gnsshat is taken from the system when installed (`sudo make install` in gnsshat), otherwise
-CMake fetches it from GitHub. Supported gnsshat release: `v3.0.0`.
+CMake fetches it from GitHub. Supported gnsshat release: `v3.0.1`.
 
 ## Configuration
 
