@@ -22,7 +22,7 @@ namespace fs = std::filesystem;
 static const std::string kMinimalYaml = R"(
 measurement_rate_hz: 5
 publish_standard_topics: false
-dynamic_model: 4
+dynamic_model: automotive
 timepulse:
   active: true
   fixed_pulse:
@@ -35,7 +35,7 @@ static const std::string kFullYaml = R"(
 measurement_rate_hz: 10
 publish_standard_topics: true
 save_to_flash: true
-dynamic_model: 2
+dynamic_model: stationary
 timepulse:
   active: true
   fixed_pulse:
@@ -198,21 +198,12 @@ TEST(ConfigLoad, FullYaml)
     EXPECT_EQ(nf.tAccMask_m, std::optional<uint16_t>(300));
 }
 
-TEST(ConfigLoad, InvalidDynamicModelThrows)
+TEST(ConfigLoad, MissingDynamicModelIsPortable)
 {
-    const std::string yaml = R"(
-measurement_rate_hz: 1
-dynamic_model: 99
-timepulse:
-  active: false
-  fixed_pulse:
-    frequency: 1
-    pulse_width: 0.1
-  polarity: rising
-)";
-    TmpFile file(yaml);
+    TmpFile file("measurement_rate_hz: 1\n");
     Config cfg;
-    EXPECT_THROW(cfg.loadFromYaml(file.path()), std::runtime_error);
+    cfg.loadFromYaml(file.path());
+    EXPECT_EQ(cfg.gnssConfig().dynamicModel, EDynamicModel::Portable);
 }
 
 
@@ -273,6 +264,17 @@ TEST(ConfigValidation, BadScalarNamesKey)
     expectLoadThrows(
         "timepulse:\n  fixed_pulse:\n    frequency: often\n",
         "timepulse.fixed_pulse.frequency");
+}
+
+TEST(ConfigValidation, UnknownDynamicModelThrows)
+{
+    expectLoadThrows("dynamic_model: flying\n", "dynamic_model");
+    expectLoadThrows("dynamic_model: Automotive\n", "dynamic_model");
+}
+
+TEST(ConfigValidation, NumericDynamicModelThrows)
+{
+    expectLoadThrows("dynamic_model: 4\n", "dynamic_model");
 }
 
 TEST(ConfigValidation, UnknownTimepulsePolarityThrows)
@@ -403,6 +405,23 @@ TEST(ConfigValidation, MsgWithInvalidPolarityThrows)
     msg.geofencing_has_pio_pin_polarity = true;
     msg.geofencing_pio_pin_polarity = 7;
     EXPECT_THROW(cfg.fromMsg(msg), std::runtime_error);
+}
+
+TEST(ConfigValidation, MsgWithInvalidDynamicModelThrows)
+{
+    jp_gnss_hat_msgs::msg::GnssConfig msg{};
+    msg.timepulse_polarity = 1;
+    msg.dynamic_model = 1;
+    Config cfg;
+    EXPECT_THROW(cfg.fromMsg(msg), std::runtime_error);
+
+    msg.dynamic_model = 99;
+    EXPECT_THROW(cfg.fromMsg(msg), std::runtime_error);
+
+    msg.dynamic_model =
+        jp_gnss_hat_msgs::msg::GnssConfig::DYNAMIC_MODEL_AUTOMOTIVE;
+    cfg.fromMsg(msg);
+    EXPECT_EQ(cfg.gnssConfig().dynamicModel, EDynamicModel::Automotive);
 }
 
 TEST(ConfigValidation, MsgWithInvalidRtkThrows)
@@ -649,24 +668,51 @@ TEST(ConfigMsgRoundTrip, MinimalConfig)
 }
 
 
-// --- getDynamicModelName ---
+// --- dynamicModelName ---
 
 TEST(ConfigDynamicModel, KnownModels)
 {
-    EXPECT_EQ(Config::getDynamicModelName(EDynamicModel::Portable),
-              "Portable");
-    EXPECT_EQ(Config::getDynamicModelName(EDynamicModel::Stationary),
-              "Stationary");
-    EXPECT_EQ(Config::getDynamicModelName(EDynamicModel::Automotive),
-              "Automotive");
-    EXPECT_EQ(Config::getDynamicModelName(EDynamicModel::Escooter),
-              "Escooter");
+    EXPECT_STREQ(Config::dynamicModelName(EDynamicModel::Portable),
+                 "portable");
+    EXPECT_STREQ(Config::dynamicModelName(EDynamicModel::Stationary),
+                 "stationary");
+    EXPECT_STREQ(Config::dynamicModelName(EDynamicModel::Airborne1G),
+                 "airborne_1g");
+    EXPECT_STREQ(Config::dynamicModelName(EDynamicModel::Escooter),
+                 "escooter");
 }
 
 TEST(ConfigDynamicModel, UnknownModel)
 {
-    EXPECT_EQ(Config::getDynamicModelName(static_cast<EDynamicModel>(255)),
-              "Unknown");
+    EXPECT_STREQ(Config::dynamicModelName(static_cast<EDynamicModel>(255)),
+                 "unknown");
+}
+
+TEST(ConfigDynamicModel, EveryModelSavesItsNameAndLoadsBack)
+{
+    for (const auto model : {EDynamicModel::Portable,
+            EDynamicModel::Stationary, EDynamicModel::Pedestrian,
+            EDynamicModel::Automotive, EDynamicModel::Sea,
+            EDynamicModel::Airborne1G, EDynamicModel::Airborne2G,
+            EDynamicModel::Airborne4G, EDynamicModel::Wrist,
+            EDynamicModel::Bike, EDynamicModel::Mower,
+            EDynamicModel::Escooter})
+    {
+        Config original;
+        original.gnssConfig().dynamicModel = model;
+        TmpFile file("");
+        original.saveToYaml(file.path());
+
+        std::ifstream in(file.path());
+        const std::string saved{std::istreambuf_iterator<char>(in),
+            std::istreambuf_iterator<char>()};
+        EXPECT_NE(saved.find(std::string("dynamic_model: ")
+            + Config::dynamicModelName(model)), std::string::npos) << saved;
+
+        Config reloaded;
+        reloaded.loadFromYaml(file.path());
+        EXPECT_EQ(reloaded.gnssConfig().dynamicModel, model);
+    }
 }
 
 
@@ -676,7 +722,7 @@ static const std::string kYamlWithNodeId = R"(
 node_id: "rover"
 measurement_rate_hz: 5
 publish_standard_topics: false
-dynamic_model: 4
+dynamic_model: automotive
 timepulse:
   active: true
   fixed_pulse:

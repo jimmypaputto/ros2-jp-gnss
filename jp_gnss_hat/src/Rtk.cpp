@@ -13,6 +13,22 @@
 namespace JimmyPaputto
 {
 
+namespace
+{
+
+using GnssConfigMsg = jp_gnss_hat_msgs::msg::GnssConfig;
+
+static_assert(GnssConfigMsg::RTK_MODE_BASE ==
+    static_cast<uint8_t>(ERtkMode::Base));
+static_assert(GnssConfigMsg::RTK_MODE_ROVER ==
+    static_cast<uint8_t>(ERtkMode::Rover));
+static_assert(GnssConfigMsg::RTK_CORRECTIONS_FULL ==
+    static_cast<uint8_t>(ERtkCorrections::Full));
+static_assert(GnssConfigMsg::RTK_CORRECTIONS_TINY ==
+    static_cast<uint8_t>(ERtkCorrections::Tiny));
+
+}  // namespace
+
 RtkBridge::RtkBridge(
     rclcpp_lifecycle::LifecycleNode& node, const std::string& frameId)
 :   node_(node),
@@ -311,7 +327,7 @@ void RtkBridge::toMsg(const RtkConfig& cfg, jp_gnss_hat_msgs::msg::GnssConfig& m
         if (std::holds_alternative<BaseConfig::SurveyIn>(baseMode))
         {
             const auto& si = std::get<BaseConfig::SurveyIn>(baseMode);
-            msg.rtk_base_type = 0;
+            msg.rtk_base_type = GnssConfigMsg::RTK_BASE_TYPE_SURVEY_IN;
             msg.rtk_min_observation_time_s = si.minimumObservationTime_s;
             msg.rtk_required_accuracy_m = si.requiredPositionAccuracy_m;
         }
@@ -325,7 +341,7 @@ void RtkBridge::toMsg(const RtkConfig& cfg, jp_gnss_hat_msgs::msg::GnssConfig& m
             {
                 const auto& ecef =
                     std::get<BaseConfig::FixedPosition::Ecef>(fp.position);
-                msg.rtk_base_type = 1;
+                msg.rtk_base_type = GnssConfigMsg::RTK_BASE_TYPE_FIXED_ECEF;
                 msg.rtk_ecef_x_m = ecef.x_m;
                 msg.rtk_ecef_y_m = ecef.y_m;
                 msg.rtk_ecef_z_m = ecef.z_m;
@@ -334,7 +350,7 @@ void RtkBridge::toMsg(const RtkConfig& cfg, jp_gnss_hat_msgs::msg::GnssConfig& m
             {
                 const auto& lla =
                     std::get<BaseConfig::FixedPosition::Lla>(fp.position);
-                msg.rtk_base_type = 2;
+                msg.rtk_base_type = GnssConfigMsg::RTK_BASE_TYPE_FIXED_LLA;
                 msg.rtk_lla_latitude_deg = lla.latitude_deg;
                 msg.rtk_lla_longitude_deg = lla.longitude_deg;
                 msg.rtk_lla_height_m = lla.height_m;
@@ -365,14 +381,14 @@ RtkConfig RtkBridge::fromMsg(const jp_gnss_hat_msgs::msg::GnssConfig& msg)
     if (cfg.mode != ERtkMode::Base)
         return cfg;
 
-    if (msg.rtk_base_type == 0)
+    if (msg.rtk_base_type == GnssConfigMsg::RTK_BASE_TYPE_SURVEY_IN)
     {
         BaseConfig::SurveyIn si;
         si.minimumObservationTime_s = msg.rtk_min_observation_time_s;
         si.requiredPositionAccuracy_m = msg.rtk_required_accuracy_m;
         cfg.base = RtkBaseConfig{.mode = si};
     }
-    else if (msg.rtk_base_type == 1)
+    else if (msg.rtk_base_type == GnssConfigMsg::RTK_BASE_TYPE_FIXED_ECEF)
     {
         BaseConfig::FixedPosition fp;
         BaseConfig::FixedPosition::Ecef ecef;
@@ -383,7 +399,7 @@ RtkConfig RtkBridge::fromMsg(const jp_gnss_hat_msgs::msg::GnssConfig& msg)
         fp.positionAccuracy_m = msg.rtk_position_accuracy_m;
         cfg.base = RtkBaseConfig{.mode = fp};
     }
-    else if (msg.rtk_base_type == 2)
+    else if (msg.rtk_base_type == GnssConfigMsg::RTK_BASE_TYPE_FIXED_LLA)
     {
         BaseConfig::FixedPosition fp;
         BaseConfig::FixedPosition::Lla lla;

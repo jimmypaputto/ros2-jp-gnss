@@ -1,7 +1,7 @@
 measurement_rate_hz: 1
 save_to_flash: false
 publish_standard_topics: true
-dynamic_model: 2
+dynamic_model: portable
 
 timepulse:
   active: true

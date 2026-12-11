@@ -61,12 +61,10 @@ publish_standard_topics: true
 # base_link -> gnss_link) for robot_localization's navsat_transform or nav2.
 frame_id: gnss_link
 
-# Dynamic model:
-#   0  Portable       2  Stationary     3  Pedestrian
-#   4  Automotive     5  Sea            6  Airborne1G
-#   7  Airborne2G     8  Airborne4G     9  Wrist
-#   10 Bike           11 Mower          12 Escooter
-dynamic_model: 2
+# Dynamic model of the receiver, one of:
+#   portable, stationary, pedestrian, automotive, sea, airborne_1g,
+#   airborne_2g, airborne_4g, wrist, bike, mower, escooter
+dynamic_model: stationary
 
 # Timepulse pin configuration.
 # Remove the whole section to disable the timepulse pin.

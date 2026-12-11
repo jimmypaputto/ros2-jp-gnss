@@ -33,7 +33,8 @@ public:
 
     jp_gnss_hat_msgs::srv::GetGeofencingCfg::Response toGeofencingResponse() const;
 
-    static std::string getDynamicModelName(EDynamicModel model);
+    // The name used for dynamic_model in the YAML file, e.g. "automotive".
+    static const char* dynamicModelName(EDynamicModel model);
     static std::string readNodeId(const std::string& path);
     // Empty, or a letter followed by letters, digits and underscores: it ends
     // up in the node name and in the topic names.

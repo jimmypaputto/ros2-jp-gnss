@@ -99,7 +99,7 @@ GnssNode::CallbackReturn GnssNode::on_configure(
         "Config loaded:\n"
         "  HAT:              %s\n"
         "  Measurement Rate: %d Hz\n"
-        "  Dynamic Model:    %s (%d)\n"
+        "  Dynamic Model:    %s\n"
         "  Timepulse:        %s\n"
         "  Geofencing:       %s\n"
         "  Nav Filters:      %s\n"
@@ -107,8 +107,7 @@ GnssNode::CallbackReturn GnssNode::on_configure(
         "  Save to Flash:    %s",
         std::string(hat_->name()).c_str(),
         cfg.measurementRate_Hz,
-        Config::getDynamicModelName(cfg.dynamicModel).c_str(),
-        static_cast<int>(cfg.dynamicModel),
+        Config::dynamicModelName(cfg.dynamicModel),
         cfg.timepulsePinConfig.active ? "Enabled" : "Disabled",
         cfg.geofencing.has_value() ? "Enabled" : "Disabled",
         cfg.navigationFilters.has_value() ? "Enabled" : "Receiver defaults",
@@ -347,16 +346,6 @@ void GnssNode::onSetGnssConfig(
     newConfig.nodeId(config_.nodeId());
     newConfig.frameId(config_.frameId());
     newConfig.ntrip(config_.ntrip());
-
-    if (Config::getDynamicModelName(newConfig.gnssConfig().dynamicModel)
-            == "Unknown")
-    {
-        response->success = false;
-        response->message = "Invalid dynamic_model: " +
-            std::to_string(
-                static_cast<int>(newConfig.gnssConfig().dynamicModel));
-        return;
-    }
 
     const Config oldConfig = config_;
     pendingConfig_ = std::move(newConfig);

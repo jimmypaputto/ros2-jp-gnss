@@ -12,6 +12,154 @@
 namespace JimmyPaputto
 {
 
+namespace
+{
+
+using PvtMsg = jp_gnss_hat_msgs::msg::PositionVelocityTime;
+using GeofencingNavMsg = jp_gnss_hat_msgs::msg::GeofencingNav;
+using RfBlockMsg = jp_gnss_hat_msgs::msg::RfBlock;
+using SatelliteInfoMsg = jp_gnss_hat_msgs::msg::SatelliteInfo;
+
+// The message constants are copies of the gnsshat enums: the values go
+// through unchanged with a static_cast.
+static_assert(PvtMsg::FIX_QUALITY_INVALID ==
+    static_cast<uint8_t>(EFixQuality::Invalid));
+static_assert(PvtMsg::FIX_QUALITY_GPS ==
+    static_cast<uint8_t>(EFixQuality::GpsFix2D3D));
+static_assert(PvtMsg::FIX_QUALITY_DGNSS ==
+    static_cast<uint8_t>(EFixQuality::DGNSS));
+static_assert(PvtMsg::FIX_QUALITY_PPS ==
+    static_cast<uint8_t>(EFixQuality::PpsFix));
+static_assert(PvtMsg::FIX_QUALITY_FIXED_RTK ==
+    static_cast<uint8_t>(EFixQuality::FixedRTK));
+static_assert(PvtMsg::FIX_QUALITY_FLOAT_RTK ==
+    static_cast<uint8_t>(EFixQuality::FloatRtk));
+static_assert(PvtMsg::FIX_QUALITY_DEAD_RECKONING ==
+    static_cast<uint8_t>(EFixQuality::DeadReckoning));
+static_assert(PvtMsg::FIX_STATUS_VOID ==
+    static_cast<uint8_t>(EFixStatus::Void));
+static_assert(PvtMsg::FIX_STATUS_ACTIVE ==
+    static_cast<uint8_t>(EFixStatus::Active));
+static_assert(PvtMsg::FIX_TYPE_NO_FIX ==
+    static_cast<uint8_t>(EFixType::NoFix));
+static_assert(PvtMsg::FIX_TYPE_DEAD_RECKONING_ONLY ==
+    static_cast<uint8_t>(EFixType::DeadReckoningOnly));
+static_assert(PvtMsg::FIX_TYPE_2D ==
+    static_cast<uint8_t>(EFixType::Fix2D));
+static_assert(PvtMsg::FIX_TYPE_3D ==
+    static_cast<uint8_t>(EFixType::Fix3D));
+static_assert(PvtMsg::FIX_TYPE_GNSS_WITH_DEAD_RECKONING ==
+    static_cast<uint8_t>(EFixType::GnssWithDeadReckoning));
+static_assert(PvtMsg::FIX_TYPE_TIME_ONLY ==
+    static_cast<uint8_t>(EFixType::TimeOnlyFix));
+static_assert(PvtMsg::LAST_CORRECTION_AGE_NOT_AVAILABLE ==
+    static_cast<uint8_t>(ECorrectionAge::NotAvailable));
+static_assert(PvtMsg::LAST_CORRECTION_AGE_UNDER_1S ==
+    static_cast<uint8_t>(ECorrectionAge::Under1s));
+static_assert(PvtMsg::LAST_CORRECTION_AGE_1_TO_2S ==
+    static_cast<uint8_t>(ECorrectionAge::From1To2s));
+static_assert(PvtMsg::LAST_CORRECTION_AGE_2_TO_5S ==
+    static_cast<uint8_t>(ECorrectionAge::From2To5s));
+static_assert(PvtMsg::LAST_CORRECTION_AGE_5_TO_10S ==
+    static_cast<uint8_t>(ECorrectionAge::From5To10s));
+static_assert(PvtMsg::LAST_CORRECTION_AGE_10_TO_15S ==
+    static_cast<uint8_t>(ECorrectionAge::From10To15s));
+static_assert(PvtMsg::LAST_CORRECTION_AGE_15_TO_20S ==
+    static_cast<uint8_t>(ECorrectionAge::From15To20s));
+static_assert(PvtMsg::LAST_CORRECTION_AGE_20_TO_30S ==
+    static_cast<uint8_t>(ECorrectionAge::From20To30s));
+static_assert(PvtMsg::LAST_CORRECTION_AGE_30_TO_45S ==
+    static_cast<uint8_t>(ECorrectionAge::From30To45s));
+static_assert(PvtMsg::LAST_CORRECTION_AGE_45_TO_60S ==
+    static_cast<uint8_t>(ECorrectionAge::From45To60s));
+static_assert(PvtMsg::LAST_CORRECTION_AGE_60_TO_90S ==
+    static_cast<uint8_t>(ECorrectionAge::From60To90s));
+static_assert(PvtMsg::LAST_CORRECTION_AGE_90_TO_120S ==
+    static_cast<uint8_t>(ECorrectionAge::From90To120s));
+static_assert(PvtMsg::LAST_CORRECTION_AGE_AT_LEAST_120S ==
+    static_cast<uint8_t>(ECorrectionAge::AtLeast120s));
+
+static_assert(GeofencingNavMsg::GEOFENCING_STATUS_NOT_AVAILABLE ==
+    static_cast<uint8_t>(EGeofencingStatus::NotAvailable));
+static_assert(GeofencingNavMsg::GEOFENCING_STATUS_ACTIVE ==
+    static_cast<uint8_t>(EGeofencingStatus::Active));
+static_assert(GeofencingNavMsg::STATE_UNKNOWN ==
+    static_cast<uint8_t>(EGeofenceStatus::Unknown));
+static_assert(GeofencingNavMsg::STATE_INSIDE ==
+    static_cast<uint8_t>(EGeofenceStatus::Inside));
+static_assert(GeofencingNavMsg::STATE_OUTSIDE ==
+    static_cast<uint8_t>(EGeofenceStatus::Outside));
+
+static_assert(RfBlockMsg::GNSS_BAND_UNKNOWN ==
+    static_cast<uint8_t>(EGnssBand::UNKNOWN));
+static_assert(RfBlockMsg::GNSS_BAND_L1 ==
+    static_cast<uint8_t>(EGnssBand::L1));
+static_assert(RfBlockMsg::GNSS_BAND_L2 ==
+    static_cast<uint8_t>(EGnssBand::L2));
+static_assert(RfBlockMsg::GNSS_BAND_L3 ==
+    static_cast<uint8_t>(EGnssBand::L3));
+static_assert(RfBlockMsg::GNSS_BAND_L5 ==
+    static_cast<uint8_t>(EGnssBand::L5));
+static_assert(RfBlockMsg::GNSS_BAND_L2_OR_L5 ==
+    static_cast<uint8_t>(EGnssBand::L2orL5));
+static_assert(RfBlockMsg::JAMMING_STATE_UNKNOWN ==
+    static_cast<uint8_t>(EJammingState::Unknown));
+static_assert(RfBlockMsg::JAMMING_STATE_OK ==
+    static_cast<uint8_t>(EJammingState::Ok_NoSignificantJamming));
+static_assert(RfBlockMsg::JAMMING_STATE_WARNING ==
+    static_cast<uint8_t>(EJammingState::Warning_InterferenceVisibleButFixOk));
+static_assert(RfBlockMsg::JAMMING_STATE_CRITICAL ==
+    static_cast<uint8_t>(EJammingState::Critical_InterferenceVisibleAndNoFix));
+static_assert(RfBlockMsg::ANTENNA_STATUS_INIT ==
+    static_cast<uint8_t>(EAntennaStatus::Init));
+static_assert(RfBlockMsg::ANTENNA_STATUS_DONT_KNOW ==
+    static_cast<uint8_t>(EAntennaStatus::DontKnow));
+static_assert(RfBlockMsg::ANTENNA_STATUS_OK ==
+    static_cast<uint8_t>(EAntennaStatus::Ok));
+static_assert(RfBlockMsg::ANTENNA_STATUS_SHORT ==
+    static_cast<uint8_t>(EAntennaStatus::Short));
+static_assert(RfBlockMsg::ANTENNA_STATUS_OPEN ==
+    static_cast<uint8_t>(EAntennaStatus::Open));
+static_assert(RfBlockMsg::ANTENNA_POWER_OFF ==
+    static_cast<uint8_t>(EAntennaPower::Off));
+static_assert(RfBlockMsg::ANTENNA_POWER_ON ==
+    static_cast<uint8_t>(EAntennaPower::On));
+static_assert(RfBlockMsg::ANTENNA_POWER_DONT_KNOW ==
+    static_cast<uint8_t>(EAntennaPower::DontKnow));
+
+static_assert(SatelliteInfoMsg::GNSS_ID_GPS ==
+    static_cast<uint8_t>(EGnssId::GPS));
+static_assert(SatelliteInfoMsg::GNSS_ID_SBAS ==
+    static_cast<uint8_t>(EGnssId::SBAS));
+static_assert(SatelliteInfoMsg::GNSS_ID_GALILEO ==
+    static_cast<uint8_t>(EGnssId::Galileo));
+static_assert(SatelliteInfoMsg::GNSS_ID_BEIDOU ==
+    static_cast<uint8_t>(EGnssId::BeiDou));
+static_assert(SatelliteInfoMsg::GNSS_ID_IMES ==
+    static_cast<uint8_t>(EGnssId::IMES));
+static_assert(SatelliteInfoMsg::GNSS_ID_QZSS ==
+    static_cast<uint8_t>(EGnssId::QZSS));
+static_assert(SatelliteInfoMsg::GNSS_ID_GLONASS ==
+    static_cast<uint8_t>(EGnssId::GLONASS));
+static_assert(SatelliteInfoMsg::QUALITY_NO_SIGNAL ==
+    static_cast<uint8_t>(ESvQuality::NoSignal));
+static_assert(SatelliteInfoMsg::QUALITY_SEARCHING ==
+    static_cast<uint8_t>(ESvQuality::Searching));
+static_assert(SatelliteInfoMsg::QUALITY_SIGNAL_ACQUIRED ==
+    static_cast<uint8_t>(ESvQuality::SignalAcquired));
+static_assert(SatelliteInfoMsg::QUALITY_SIGNAL_DETECTED_BUT_UNUSABLE ==
+    static_cast<uint8_t>(ESvQuality::SignalDetectedButUnusable));
+static_assert(SatelliteInfoMsg::QUALITY_CODE_LOCKED_AND_TIME_SYNCHRONIZED ==
+    static_cast<uint8_t>(ESvQuality::CodeLockedAndTimeSynchronized));
+static_assert(SatelliteInfoMsg::QUALITY_CODE_AND_CARRIER_LOCKED_1 ==
+    static_cast<uint8_t>(ESvQuality::CodeAndCarrierLocked1));
+static_assert(SatelliteInfoMsg::QUALITY_CODE_AND_CARRIER_LOCKED_2 ==
+    static_cast<uint8_t>(ESvQuality::CodeAndCarrierLocked2));
+static_assert(SatelliteInfoMsg::QUALITY_CODE_AND_CARRIER_LOCKED_3 ==
+    static_cast<uint8_t>(ESvQuality::CodeAndCarrierLocked3));
+
+}  // namespace
+
 Converter::Converter(std::string hatName, std::string frameId,
     rclcpp::Clock::SharedPtr clock)
 :   hatName_(std::move(hatName)),

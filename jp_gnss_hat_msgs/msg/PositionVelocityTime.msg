@@ -1,11 +1,43 @@
 # Jimmy Paputto 2026
 
+uint8 FIX_QUALITY_INVALID        = 0
+uint8 FIX_QUALITY_GPS            = 1   # GPS 2D/3D fix
+uint8 FIX_QUALITY_DGNSS          = 2
+uint8 FIX_QUALITY_PPS            = 3
+uint8 FIX_QUALITY_FIXED_RTK      = 4
+uint8 FIX_QUALITY_FLOAT_RTK      = 5
+uint8 FIX_QUALITY_DEAD_RECKONING = 6
+
+uint8 FIX_STATUS_VOID   = 0
+uint8 FIX_STATUS_ACTIVE = 1
+
+uint8 FIX_TYPE_NO_FIX                   = 0
+uint8 FIX_TYPE_DEAD_RECKONING_ONLY      = 1
+uint8 FIX_TYPE_2D                       = 2
+uint8 FIX_TYPE_3D                       = 3
+uint8 FIX_TYPE_GNSS_WITH_DEAD_RECKONING = 4
+uint8 FIX_TYPE_TIME_ONLY                = 5
+
+uint8 LAST_CORRECTION_AGE_NOT_AVAILABLE = 0   # no corrections
+uint8 LAST_CORRECTION_AGE_UNDER_1S      = 1
+uint8 LAST_CORRECTION_AGE_1_TO_2S       = 2
+uint8 LAST_CORRECTION_AGE_2_TO_5S       = 3
+uint8 LAST_CORRECTION_AGE_5_TO_10S      = 4
+uint8 LAST_CORRECTION_AGE_10_TO_15S     = 5
+uint8 LAST_CORRECTION_AGE_15_TO_20S     = 6
+uint8 LAST_CORRECTION_AGE_20_TO_30S     = 7
+uint8 LAST_CORRECTION_AGE_30_TO_45S     = 8
+uint8 LAST_CORRECTION_AGE_45_TO_60S     = 9
+uint8 LAST_CORRECTION_AGE_60_TO_90S     = 10
+uint8 LAST_CORRECTION_AGE_90_TO_120S    = 11
+uint8 LAST_CORRECTION_AGE_AT_LEAST_120S = 12
+
 uint32 itow              # GPS time of week of the navigation epoch (ms)
 
 # Fix information
-uint8 fix_quality        # 0=Invalid, 1=GPS 2D/3D, 2=DGNSS, 3=PPS, 4=FixedRTK, 5=FloatRTK, 6=DeadReckoning
-uint8 fix_status         # 0=Void, 1=Active
-uint8 fix_type           # 0=NoFix, 1=DeadReckoningOnly, 2=2D, 3=3D, 4=GnssWithDR, 5=TimeOnly
+uint8 fix_quality        # FIX_QUALITY_*
+uint8 fix_status         # FIX_STATUS_*
+uint8 fix_type           # FIX_TYPE_*
 
 # Position
 float64 latitude         # degrees
@@ -27,7 +59,7 @@ float32 horizontal_accuracy  # m
 float32 vertical_accuracy    # m
 
 # Age of the RTK corrections used in the solution
-uint8 last_correction_age  # 0=no corrections, 1=<1s, 2=1-2s, 3=2-5s, 4=5-10s, 5=10-15s, 6=15-20s, 7=20-30s, 8=30-45s, 9=45-60s, 10=60-90s, 11=90-120s, 12=>=120s
+uint8 last_correction_age  # LAST_CORRECTION_AGE_*
 
 # Satellites
 uint8 satellites_used_in_fix

@@ -7,6 +7,7 @@
 #include "YamlUtils.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cerrno>
 #include <cstring>
@@ -28,6 +29,124 @@ namespace
 {
 
 constexpr size_t kMaxGeofences = 4;
+
+using GnssConfigMsg = jp_gnss_hat_msgs::msg::GnssConfig;
+using GeofencingResponse = jp_gnss_hat_msgs::srv::GetGeofencingCfg::Response;
+using FixMode = GnssConfig::NavigationFilters::FixMode;
+
+// The message constants are copies of the gnsshat enums: the values go
+// through unchanged with a static_cast.
+static_assert(GnssConfigMsg::DYNAMIC_MODEL_PORTABLE ==
+    static_cast<uint8_t>(EDynamicModel::Portable));
+static_assert(GnssConfigMsg::DYNAMIC_MODEL_STATIONARY ==
+    static_cast<uint8_t>(EDynamicModel::Stationary));
+static_assert(GnssConfigMsg::DYNAMIC_MODEL_PEDESTRIAN ==
+    static_cast<uint8_t>(EDynamicModel::Pedestrian));
+static_assert(GnssConfigMsg::DYNAMIC_MODEL_AUTOMOTIVE ==
+    static_cast<uint8_t>(EDynamicModel::Automotive));
+static_assert(GnssConfigMsg::DYNAMIC_MODEL_SEA ==
+    static_cast<uint8_t>(EDynamicModel::Sea));
+static_assert(GnssConfigMsg::DYNAMIC_MODEL_AIRBORNE_1G ==
+    static_cast<uint8_t>(EDynamicModel::Airborne1G));
+static_assert(GnssConfigMsg::DYNAMIC_MODEL_AIRBORNE_2G ==
+    static_cast<uint8_t>(EDynamicModel::Airborne2G));
+static_assert(GnssConfigMsg::DYNAMIC_MODEL_AIRBORNE_4G ==
+    static_cast<uint8_t>(EDynamicModel::Airborne4G));
+static_assert(GnssConfigMsg::DYNAMIC_MODEL_WRIST ==
+    static_cast<uint8_t>(EDynamicModel::Wrist));
+static_assert(GnssConfigMsg::DYNAMIC_MODEL_BIKE ==
+    static_cast<uint8_t>(EDynamicModel::Bike));
+static_assert(GnssConfigMsg::DYNAMIC_MODEL_MOWER ==
+    static_cast<uint8_t>(EDynamicModel::Mower));
+static_assert(GnssConfigMsg::DYNAMIC_MODEL_ESCOOTER ==
+    static_cast<uint8_t>(EDynamicModel::Escooter));
+
+static_assert(GnssConfigMsg::TIMEPULSE_POLARITY_FALLING_EDGE ==
+    static_cast<uint8_t>(ETimepulsePinPolarity::FallingEdgeAtTopOfSecond));
+static_assert(GnssConfigMsg::TIMEPULSE_POLARITY_RISING_EDGE ==
+    static_cast<uint8_t>(ETimepulsePinPolarity::RisingEdgeAtTopOfSecond));
+
+static_assert(GnssConfigMsg::GEOFENCING_PIO_PIN_POLARITY_LOW_MEANS_INSIDE ==
+    static_cast<uint8_t>(EPioPinPolarity::LowMeansInside));
+static_assert(GnssConfigMsg::GEOFENCING_PIO_PIN_POLARITY_LOW_MEANS_OUTSIDE ==
+    static_cast<uint8_t>(EPioPinPolarity::LowMeansOutside));
+static_assert(GeofencingResponse::PIN_POLARITY_LOW_MEANS_INSIDE ==
+    static_cast<uint8_t>(EPioPinPolarity::LowMeansInside));
+static_assert(GeofencingResponse::PIN_POLARITY_LOW_MEANS_OUTSIDE ==
+    static_cast<uint8_t>(EPioPinPolarity::LowMeansOutside));
+
+static_assert(GeofencingResponse::CONFIDENCE_LEVEL_NONE ==
+    GnssConfigMsg::GEOFENCING_CONFIDENCE_LEVEL_NONE);
+static_assert(GeofencingResponse::CONFIDENCE_LEVEL_68 ==
+    GnssConfigMsg::GEOFENCING_CONFIDENCE_LEVEL_68);
+static_assert(GeofencingResponse::CONFIDENCE_LEVEL_95 ==
+    GnssConfigMsg::GEOFENCING_CONFIDENCE_LEVEL_95);
+static_assert(GeofencingResponse::CONFIDENCE_LEVEL_99_7 ==
+    GnssConfigMsg::GEOFENCING_CONFIDENCE_LEVEL_99_7);
+static_assert(GeofencingResponse::CONFIDENCE_LEVEL_99_99 ==
+    GnssConfigMsg::GEOFENCING_CONFIDENCE_LEVEL_99_99);
+static_assert(GeofencingResponse::CONFIDENCE_LEVEL_99_9999 ==
+    GnssConfigMsg::GEOFENCING_CONFIDENCE_LEVEL_99_9999);
+
+static_assert(jp_gnss_hat_msgs::msg::NavigationFilters::FIX_MODE_2D ==
+    static_cast<uint8_t>(FixMode::Only2D));
+static_assert(jp_gnss_hat_msgs::msg::NavigationFilters::FIX_MODE_3D ==
+    static_cast<uint8_t>(FixMode::Only3D));
+static_assert(jp_gnss_hat_msgs::msg::NavigationFilters::FIX_MODE_AUTO ==
+    static_cast<uint8_t>(FixMode::Auto));
+
+struct DynamicModelName
+{
+    EDynamicModel model;
+    const char* name;
+};
+
+constexpr std::array<DynamicModelName, 12> kDynamicModels{{
+    {EDynamicModel::Portable,   "portable"},
+    {EDynamicModel::Stationary, "stationary"},
+    {EDynamicModel::Pedestrian, "pedestrian"},
+    {EDynamicModel::Automotive, "automotive"},
+    {EDynamicModel::Sea,        "sea"},
+    {EDynamicModel::Airborne1G, "airborne_1g"},
+    {EDynamicModel::Airborne2G, "airborne_2g"},
+    {EDynamicModel::Airborne4G, "airborne_4g"},
+    {EDynamicModel::Wrist,      "wrist"},
+    {EDynamicModel::Bike,       "bike"},
+    {EDynamicModel::Mower,      "mower"},
+    {EDynamicModel::Escooter,   "escooter"},
+}};
+
+std::optional<EDynamicModel> dynamicModelFromName(const std::string& name)
+{
+    for (const auto& entry : kDynamicModels)
+    {
+        if (name == entry.name)
+            return entry.model;
+    }
+    return std::nullopt;
+}
+
+std::optional<EDynamicModel> dynamicModelFromValue(const uint8_t value)
+{
+    for (const auto& entry : kDynamicModels)
+    {
+        if (value == static_cast<uint8_t>(entry.model))
+            return entry.model;
+    }
+    return std::nullopt;
+}
+
+std::string dynamicModelNames()
+{
+    std::string names;
+    for (const auto& entry : kDynamicModels)
+    {
+        if (!names.empty())
+            names += ", ";
+        names += entry.name;
+    }
+    return names;
+}
 
 [[noreturn]] void throwErrno(const std::string& what, const int err)
 {
@@ -201,8 +320,6 @@ std::optional<GnssConfig::Geofencing> loadGeofencing(const YAML::Node& root)
 
     return geo;
 }
-
-using FixMode = GnssConfig::NavigationFilters::FixMode;
 
 std::string fixModeName(const FixMode mode)
 {
@@ -419,14 +536,15 @@ void Config::loadFromYaml(const std::string& path)
     config.saveToFlash =
         yaml::value<bool>(root, "save_to_flash", "save_to_flash", false);
 
-    config.dynamicModel = static_cast<EDynamicModel>(
-        yaml::value<uint8_t>(root, "dynamic_model", "dynamic_model", 0));
-    if (getDynamicModelName(config.dynamicModel) == "Unknown")
+    const auto modelName = yaml::value<std::string>(
+        root, "dynamic_model", "dynamic_model", "portable");
+    const auto dynamicModel = dynamicModelFromName(modelName);
+    if (!dynamicModel)
     {
-        throw std::runtime_error(
-            "Invalid dynamic_model: " +
-            std::to_string(static_cast<int>(config.dynamicModel)));
+        yaml::fail("dynamic_model", "expected one of " + dynamicModelNames()
+            + ", got \"" + modelName + "\"");
     }
+    config.dynamicModel = *dynamicModel;
 
     config.timepulsePinConfig = loadTimepulse(root);
     config.geofencing = loadGeofencing(root);
@@ -463,7 +581,7 @@ void Config::saveToYaml(const std::string& path) const
     out << YAML::Key << "save_to_flash"
         << YAML::Value << gnssConfig_.saveToFlash;
     out << YAML::Key << "dynamic_model"
-        << YAML::Value << static_cast<int>(gnssConfig_.dynamicModel);
+        << YAML::Value << dynamicModelName(gnssConfig_.dynamicModel);
 
     out << YAML::Key << "timepulse" << YAML::Value << YAML::BeginMap;
     out << YAML::Key << "active"
@@ -599,7 +717,13 @@ void Config::fromMsg(const jp_gnss_hat_msgs::msg::GnssConfig& msg)
 {
     GnssConfig config{};
     config.measurementRate_Hz = msg.measurement_rate_hz;
-    config.dynamicModel = static_cast<EDynamicModel>(msg.dynamic_model);
+    const auto dynamicModel = dynamicModelFromValue(msg.dynamic_model);
+    if (!dynamicModel)
+    {
+        throw std::runtime_error("Invalid dynamic_model: " +
+            std::to_string(msg.dynamic_model));
+    }
+    config.dynamicModel = *dynamicModel;
     config.saveToFlash = msg.save_to_flash;
 
     config.timepulsePinConfig.active = msg.timepulse_active;
@@ -707,24 +831,14 @@ jp_gnss_hat_msgs::srv::GetGeofencingCfg::Response Config::toGeofencingResponse()
     return response;
 }
 
-std::string Config::getDynamicModelName(const EDynamicModel model)
+const char* Config::dynamicModelName(const EDynamicModel model)
 {
-    switch (model)
+    for (const auto& entry : kDynamicModels)
     {
-        case EDynamicModel::Portable:    return "Portable";
-        case EDynamicModel::Stationary:  return "Stationary";
-        case EDynamicModel::Pedestrian:  return "Pedestrian";
-        case EDynamicModel::Automotive:  return "Automotive";
-        case EDynamicModel::Sea:         return "Sea";
-        case EDynamicModel::Airborne1G:  return "Airborne1G";
-        case EDynamicModel::Airborne2G:  return "Airborne2G";
-        case EDynamicModel::Airborne4G:  return "Airborne4G";
-        case EDynamicModel::Wrist:       return "Wrist";
-        case EDynamicModel::Bike:        return "Bike";
-        case EDynamicModel::Mower:       return "Mower";
-        case EDynamicModel::Escooter:    return "Escooter";
-        default:                         return "Unknown";
+        if (entry.model == model)
+            return entry.name;
     }
+    return "unknown";
 }
 
 bool Config::isValidNodeId(const std::string& nodeId)

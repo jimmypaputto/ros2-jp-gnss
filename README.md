@@ -232,8 +232,9 @@ still with a clear view of the sky, the rover moves.
 3. Start both: `sudo docker compose up -d`.
 
 The base publishes nothing until the survey-in ends, so the first corrections come after at
-least `min_observation_time_s`. Then the rover's `pvt.fix_quality` turns to `5` (float RTK)
-and `4` (fixed RTK), and `pvt.last_correction_age` shows how fresh the corrections are.
+least `min_observation_time_s`. Then the rover's `pvt.fix_quality` turns to `5`
+(`FIX_QUALITY_FLOAT_RTK`) and `4` (`FIX_QUALITY_FIXED_RTK`), and `pvt.last_correction_age`
+shows how fresh the corrections are.
 A base with a known position uses `type: fixed_lla` or `fixed_ecef` instead of survey-in, see
 [gnss_config.yaml](jp_gnss_hat/config/gnss_config.yaml).
 
@@ -304,6 +305,10 @@ Names below are for an empty `node_id`. With `node_id: my_rover_node` the node i
 (`/gnss/my_rover_node/navigation`), except `/gnss/rtk/corrections`. Give every node in the
 network its own `node_id`. The `/gps/*`
 topics are never prefixed, so only one node in the network should publish them.
+
+Enumerated fields are numbers; the message defines a constant for each value, e.g.
+`GnssConfig.DYNAMIC_MODEL_AUTOMOTIVE` or `PositionVelocityTime.FIX_QUALITY_FIXED_RTK`
+(`ros2 interface show jp_gnss_hat_msgs/msg/GnssConfig` lists them).
 
 ### Published
 
