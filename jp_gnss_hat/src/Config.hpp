@@ -35,6 +35,11 @@ public:
 
     static std::string getDynamicModelName(EDynamicModel model);
     static std::string readNodeId(const std::string& path);
+    // Empty, or a letter followed by letters, digits and underscores: it ends
+    // up in the node name and in the topic names.
+    static bool isValidNodeId(const std::string& nodeId);
+    // Replaces only node_id in the file and keeps the other keys as they are.
+    static void saveNodeId(const std::string& path, const std::string& nodeId);
 
     GnssConfig& gnssConfig() { return gnssConfig_; }
     void gnssConfig(const GnssConfig& config) { gnssConfig_ = config; }

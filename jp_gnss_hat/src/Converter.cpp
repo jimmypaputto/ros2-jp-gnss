@@ -182,7 +182,7 @@ bool sameSpectrum(const std::vector<RfBlockSpectrumData>& a,
 }  // namespace
 
 jp_gnss_hat_msgs::msg::Navigation Converter::toNavigation(
-    const Navigation& navigation)
+    const Navigation& navigation) const
 {
     jp_gnss_hat_msgs::msg::Navigation msg;
 
@@ -194,17 +194,38 @@ jp_gnss_hat_msgs::msg::Navigation Converter::toNavigation(
     msg.rf_blocks.reserve(navigation.rfBlocks.size());
     for (const auto& rfBlock : navigation.rfBlocks)
         msg.rf_blocks.push_back(toRfBlock(rfBlock));
+
+    return msg;
+}
+
+jp_gnss_hat_msgs::msg::Satellites Converter::toSatellites(
+    const Navigation& navigation) const
+{
+    jp_gnss_hat_msgs::msg::Satellites msg;
+
+    msg.header = makeHeader();
     msg.satellites.reserve(navigation.satellites.size());
     for (const auto& sat : navigation.satellites)
         msg.satellites.push_back(toSatelliteInfo(sat));
 
-    if (!sameSpectrum(navigation.rfBlocksSpectrumData, lastSpectrum_))
-    {
-        lastSpectrum_ = navigation.rfBlocksSpectrumData;
-        msg.rf_spectrum.reserve(lastSpectrum_.size());
-        for (const auto& spectrum : lastSpectrum_)
-            msg.rf_spectrum.push_back(toRfBlockSpectrum(spectrum));
-    }
+    return msg;
+}
+
+std::optional<jp_gnss_hat_msgs::msg::RfSpectrum> Converter::toRfSpectrum(
+    const Navigation& navigation)
+{
+    if (navigation.rfBlocksSpectrumData.empty()
+        || sameSpectrum(navigation.rfBlocksSpectrumData, lastSpectrum_))
+        return std::nullopt;
+
+    lastSpectrum_ = navigation.rfBlocksSpectrumData;
+
+    jp_gnss_hat_msgs::msg::RfSpectrum msg;
+
+    msg.header = makeHeader();
+    msg.blocks.reserve(lastSpectrum_.size());
+    for (const auto& spectrum : lastSpectrum_)
+        msg.blocks.push_back(toRfBlockSpectrum(spectrum));
 
     return msg;
 }

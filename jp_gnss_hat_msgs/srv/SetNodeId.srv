@@ -1,0 +1,12 @@
+# Jimmy Paputto 2026
+# Renames the node: saves node_id to the YAML config and recreates the node as
+# jp_gnss_hat_<node_id> (jp_gnss_hat when empty), with its custom topics and
+# services under /gnss/<node_id>/. The running configuration is kept.
+
+# Empty, or a letter followed by letters, digits and underscores
+string node_id
+
+---
+
+bool success
+string message

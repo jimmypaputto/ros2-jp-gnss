@@ -13,8 +13,10 @@ rosidl_generate_interfaces(${PROJECT_NAME}
     "msg/PositionVelocityTime.msg"
     "msg/DilutionOverPrecision.msg"
     "msg/SatelliteInfo.msg"
+    "msg/Satellites.msg"
     "msg/RfBlock.msg"
     "msg/RfBlockSpectrum.msg"
+    "msg/RfSpectrum.msg"
     "msg/GeofencingNav.msg"
     "msg/Navigation.msg"
     "msg/Rtcm3Frame.msg"
@@ -25,6 +27,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
     "srv/GetGeofencingCfg.srv"
     "srv/GetGnssConfig.srv"
     "srv/SetGnssConfig.srv"
+    "srv/SetNodeId.srv"
     DEPENDENCIES std_msgs
 )
 

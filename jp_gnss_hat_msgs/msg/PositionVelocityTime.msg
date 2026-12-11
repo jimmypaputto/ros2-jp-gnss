@@ -30,8 +30,7 @@ float32 vertical_accuracy    # m
 uint8 last_correction_age  # 0=no corrections, 1=<1s, 2=1-2s, 3=2-5s, 4=5-10s, 5=10-15s, 6=15-20s, 7=20-30s, 8=30-45s, 9=45-60s, 10=60-90s, 11=90-120s, 12=>=120s
 
 # Satellites
-uint8 satellites_used_in_fix  # used in the navigation solution (numSV), not the
-                              # visible ones: those are Navigation.satellites
+uint8 satellites_used_in_fix
 
 # UTC Time
 uint8  utc_hours

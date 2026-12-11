@@ -14,6 +14,8 @@ struct Topics
 {
     std::string nodeName;
     std::string navigation;
+    std::string satellites;
+    std::string rfSpectrum;
     std::string navSatFix;
     std::string velocity;
     std::string timeReference;
@@ -21,6 +23,8 @@ struct Topics
     std::string geofencingCfg;
     std::string getConfig;
     std::string setConfig;
+    std::string setNodeId;
+    std::string diagnostics;
 
     explicit Topics(const std::string& nodeId = "")
     {
@@ -30,12 +34,17 @@ struct Topics
 
         nodeName       = nodeId.empty() ? "jp_gnss_hat" : "jp_gnss_hat_" + nodeId;
         navigation     = gnss + "/navigation";
+        satellites     = gnss + "/satellites";
+        rfSpectrum     = gnss + "/rf_spectrum";
         navSatFix      = "/gps/fix";
         velocity       = "/gps/vel";
         timeReference  = "/gps/time_reference";
         geofencingCfg  = gnss + "/geofencing_cfg";
         getConfig      = gnss + "/get_config";
         setConfig      = gnss + "/set_config";
+        setNodeId      = gnss + "/set_node_id";
+
+        diagnostics    = "/diagnostics";
 
         rtkCorrections = "/gnss/rtk/corrections";
     }

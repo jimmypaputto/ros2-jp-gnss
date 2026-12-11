@@ -3,8 +3,11 @@
  */
 
 #include "GnssNode.hpp"
+#include "GraphCheck.hpp"
 #include "Topics.hpp"
 
+#include <algorithm>
+#include <chrono>
 #include <exception>
 
 #include <ament_index_cpp/get_package_share_directory.hpp>
@@ -42,6 +45,12 @@ GnssNode::GnssNode(const std::string& nodeId)
         std::bind(&GnssNode::onSetGnssConfig, this,
             std::placeholders::_1, std::placeholders::_2)
     );
+
+    setNodeIdService_ = create_service<jp_gnss_hat_msgs::srv::SetNodeId>(
+        topics_.setNodeId,
+        std::bind(&GnssNode::onSetNodeId, this,
+            std::placeholders::_1, std::placeholders::_2)
+    );
 }
 
 // After SIGINT/SIGTERM the context is already shut down, so no lifecycle
@@ -63,6 +72,7 @@ GnssNode::CallbackReturn GnssNode::on_configure(
 
     hat_->softResetUbloxSom_HotStart();
 
+    configPath_ = get_parameter("config_file").as_string();
     if (pendingConfig_)
     {
         config_ = std::move(*pendingConfig_);
@@ -70,7 +80,6 @@ GnssNode::CallbackReturn GnssNode::on_configure(
     }
     else
     {
-        configPath_ = get_parameter("config_file").as_string();
         RCLCPP_INFO(get_logger(), "Loading config from: %s",
             configPath_.c_str());
         try
@@ -139,6 +148,10 @@ GnssNode::CallbackReturn GnssNode::on_configure(
 
     navPublisher_ = create_publisher<jp_gnss_hat_msgs::msg::Navigation>(
         topics_.navigation, 10);
+    satellitesPub_ = create_publisher<jp_gnss_hat_msgs::msg::Satellites>(
+        topics_.satellites, 10);
+    rfSpectrumPub_ = create_publisher<jp_gnss_hat_msgs::msg::RfSpectrum>(
+        topics_.rfSpectrum, rclcpp::QoS(1).transient_local());
 
     if (config_.publishStandardTopics())
     {
@@ -150,6 +163,21 @@ GnssNode::CallbackReturn GnssNode::on_configure(
         timeRefPub_ = create_publisher<sensor_msgs::msg::TimeReference>(
             topics_.timeReference, 10);
     }
+
+    diagnosticsPub_ = create_publisher<diagnostic_msgs::msg::DiagnosticArray>(
+        topics_.diagnostics, 10);
+    graphCheckTopics_ = {
+        topics_.navigation, topics_.satellites, topics_.rfSpectrum};
+    if (config_.publishStandardTopics())
+    {
+        graphCheckTopics_.push_back(topics_.navSatFix);
+        graphCheckTopics_.push_back(topics_.velocity);
+        graphCheckTopics_.push_back(topics_.timeReference);
+    }
+    // A base publishes the corrections and a rover takes them from one base,
+    // so on both a second publisher mixes the corrections of two bases.
+    if (config_.gnssConfig().rtk.has_value())
+        graphCheckTopics_.push_back(topics_.rtkCorrections);
 
     if (config_.gnssConfig().rtk.has_value())
     {
@@ -178,6 +206,9 @@ GnssNode::CallbackReturn GnssNode::on_activate(
     if (rtk_)
         rtk_->startCorrectionsThread();
 
+    graphCheckTimer_ = create_wall_timer(std::chrono::seconds(1),
+        std::bind(&GnssNode::publishGraphCheck, this));
+
     RCLCPP_INFO(get_logger(), "GNSS node activated");
     return CallbackReturn::SUCCESS;
 }
@@ -186,6 +217,11 @@ GnssNode::CallbackReturn GnssNode::on_deactivate(
     const rclcpp_lifecycle::State& state)
 {
     stopThreads();
+    if (graphCheckTimer_)
+    {
+        graphCheckTimer_->cancel();
+        graphCheckTimer_.reset();
+    }
 
     LifecycleNode::on_deactivate(state);
 
@@ -232,6 +268,9 @@ void GnssNode::releaseResources()
     RCLCPP_DEBUG(get_logger(), "Releasing RTK bridge and publishers");
     rtk_.reset();
     navPublisher_.reset();
+    satellitesPub_.reset();
+    diagnosticsPub_.reset();
+    rfSpectrumPub_.reset();
     navSatFixPub_.reset();
     velPub_.reset();
     timeRefPub_.reset();
@@ -245,6 +284,9 @@ void GnssNode::releaseResources()
 void GnssNode::sendNavigation(const Navigation& navigation)
 {
     navPublisher_->publish(converter_->toNavigation(navigation));
+    satellitesPub_->publish(converter_->toSatellites(navigation));
+    if (const auto spectrum = converter_->toRfSpectrum(navigation))
+        rfSpectrumPub_->publish(*spectrum);
 
     if (config_.publishStandardTopics())
     {
@@ -400,6 +442,123 @@ void GnssNode::onSetGnssConfig(
 
     response->success = true;
     response->message = "OK";
+}
+
+namespace
+{
+
+std::string fullyQualifiedName(const std::string& nodeNamespace,
+    const std::string& nodeName)
+{
+    return nodeNamespace == "/"
+        ? "/" + nodeName
+        : nodeNamespace + "/" + nodeName;
+}
+
+}  // namespace
+
+void GnssNode::onSetNodeId(
+    const jp_gnss_hat_msgs::srv::SetNodeId::Request::SharedPtr request,
+    jp_gnss_hat_msgs::srv::SetNodeId::Response::SharedPtr response)
+{
+    const auto& nodeId = request->node_id;
+    if (!Config::isValidNodeId(nodeId))
+    {
+        response->success = false;
+        response->message = "Invalid node_id \"" + nodeId
+            + "\": use a letter followed by letters, digits and underscores";
+        return;
+    }
+    if (restartRequested_)
+    {
+        response->success = false;
+        response->message = "The node is already being renamed";
+        return;
+    }
+    if (nodeId == config_.nodeId())
+    {
+        response->success = true;
+        response->message = "Unchanged";
+        return;
+    }
+
+    const auto newName =
+        fullyQualifiedName(get_namespace(), Topics(nodeId).nodeName);
+    if (std::ranges::count(get_node_names(), newName) > 0)
+    {
+        response->success = false;
+        response->message = "Node " + newName + " already exists in the ROS graph";
+        return;
+    }
+
+    // An exception escaping a service callback would abort the process.
+    try
+    {
+        Config::saveNodeId(configPath_, nodeId);
+    }
+    catch (const std::exception& e)
+    {
+        RCLCPP_ERROR(get_logger(), "Failed to save node_id to %s: %s",
+            configPath_.c_str(), e.what());
+        response->success = false;
+        response->message = std::string("node_id not saved: ") + e.what();
+        return;
+    }
+
+    config_.nodeId(nodeId);
+    restartRequested_ = true;
+    RCLCPP_INFO(get_logger(), "node_id saved to %s, restarting as %s",
+        configPath_.c_str(), newName.c_str());
+
+    // The response goes out when this callback returns; the delay lets DDS
+    // deliver it before the node, and its service, are destroyed.
+    restartTimer_ = create_wall_timer(std::chrono::milliseconds(500),
+        [this]() {
+            restartTimer_->cancel();
+            if (restart_)
+                restart_();
+        });
+
+    response->success = true;
+    response->message = "Restarting as " + newName;
+}
+
+void GnssNode::publishGraphCheck()
+{
+    if (!diagnosticsPub_)
+        return;
+
+    std::vector<TopicPublishers> topics;
+    topics.reserve(graphCheckTopics_.size());
+    for (const auto& topic : graphCheckTopics_)
+    {
+        TopicPublishers entry{.topic = topic, .nodes = {}};
+        for (const auto& info : get_publishers_info_by_topic(topic))
+        {
+            entry.nodes.push_back(
+                fullyQualifiedName(info.node_namespace(), info.node_name()));
+        }
+        topics.push_back(std::move(entry));
+    }
+
+    const auto nodeName = std::string(get_fully_qualified_name());
+    const auto nodesWithThisName = static_cast<std::size_t>(
+        std::ranges::count(get_node_names(), nodeName));
+
+    auto status = checkGraph(nodeName, hatName_, nodesWithThisName, topics);
+    if (status.message != lastGraphCheckMessage_)
+    {
+        if (status.level == diagnostic_msgs::msg::DiagnosticStatus::OK)
+            RCLCPP_INFO(get_logger(), "ROS graph: %s", status.message.c_str());
+        else
+            RCLCPP_WARN(get_logger(), "ROS graph: %s", status.message.c_str());
+        lastGraphCheckMessage_ = status.message;
+    }
+
+    diagnostic_msgs::msg::DiagnosticArray diagnostics;
+    diagnostics.header.stamp = now();
+    diagnostics.status.push_back(std::move(status));
+    diagnosticsPub_->publish(diagnostics);
 }
 
 std::string GnssNode::rollbackToActive()

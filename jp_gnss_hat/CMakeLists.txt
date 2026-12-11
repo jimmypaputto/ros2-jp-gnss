@@ -21,6 +21,7 @@ find_package(lifecycle_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
+find_package(diagnostic_msgs REQUIRED)
 find_package(jp_gnss_hat_msgs REQUIRED)
 find_package(yaml-cpp REQUIRED)
 find_package(ament_index_cpp REQUIRED)
@@ -71,6 +72,7 @@ add_executable(
     src/Config.cpp
     src/Converter.cpp
     src/GnssNode.cpp
+    src/GraphCheck.cpp
     src/Main.cpp
     src/Ntrip.cpp
     src/Rtk.cpp
@@ -83,6 +85,7 @@ ament_target_dependencies(
     std_msgs
     sensor_msgs
     geometry_msgs
+    diagnostic_msgs
     ament_index_cpp
     jp_gnss_hat_msgs
 )
@@ -95,6 +98,7 @@ if(BUILD_TESTING)
     set(JP_GNSS_LIB_SOURCES
         src/Config.cpp
         src/Converter.cpp
+        src/GraphCheck.cpp
         src/Ntrip.cpp
         src/Rtk.cpp
     )
@@ -103,7 +107,7 @@ if(BUILD_TESTING)
         ament_add_gtest(${TARGET_NAME} ${TEST_SOURCE} ${JP_GNSS_LIB_SOURCES})
         ament_target_dependencies(${TARGET_NAME}
             rclcpp rclcpp_lifecycle std_msgs sensor_msgs geometry_msgs
-            jp_gnss_hat_msgs)
+            diagnostic_msgs jp_gnss_hat_msgs)
         target_link_libraries(${TARGET_NAME} gnsshat yaml-cpp)
         target_compile_definitions(${TARGET_NAME} PRIVATE
             JP_GNSS_HAT_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
@@ -113,6 +117,7 @@ if(BUILD_TESTING)
     jp_gnss_hat_add_test(test_converter test/test_converter.cpp)
     jp_gnss_hat_add_test(test_rtk       test/test_rtk.cpp)
     jp_gnss_hat_add_test(test_ntrip     test/test_ntrip.cpp)
+    jp_gnss_hat_add_test(test_graph_check test/test_graph_check.cpp)
 endif()
 
 install(

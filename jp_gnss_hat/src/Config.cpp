@@ -6,6 +6,8 @@
 #include "Rtk.hpp"
 #include "YamlUtils.hpp"
 
+#include <algorithm>
+#include <cctype>
 #include <cerrno>
 #include <cstring>
 #include <filesystem>
@@ -394,6 +396,9 @@ void Config::loadFromYaml(const std::string& path)
 
     const auto nodeId =
         yaml::value<std::string>(root, "node_id", "node_id", "");
+    if (!isValidNodeId(nodeId))
+        throw std::runtime_error("Invalid node_id \"" + nodeId + "\" in " + path
+            + ": use a letter followed by letters, digits and underscores");
     const auto publishStandardTopics = yaml::value<bool>(
         root, "publish_standard_topics", "publish_standard_topics", true);
     const auto frameId = yaml::value<std::string>(
@@ -720,6 +725,36 @@ std::string Config::getDynamicModelName(const EDynamicModel model)
         case EDynamicModel::Escooter:    return "Escooter";
         default:                         return "Unknown";
     }
+}
+
+bool Config::isValidNodeId(const std::string& nodeId)
+{
+    if (nodeId.empty())
+        return true;
+    if (!std::isalpha(static_cast<unsigned char>(nodeId.front())))
+        return false;
+    return std::ranges::all_of(nodeId, [](const char c) {
+        return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
+    });
+}
+
+void Config::saveNodeId(const std::string& path, const std::string& nodeId)
+{
+    YAML::Node root = YAML::LoadFile(path);
+    if (!root.IsMap())
+    {
+        throw std::runtime_error(
+            "Invalid config file " + path + ": expected a YAML mapping");
+    }
+
+    if (nodeId.empty())
+        root.remove("node_id");
+    else
+        root["node_id"] = nodeId;
+
+    YAML::Emitter out;
+    out << root;
+    writeFileAtomically(path, std::string(out.c_str()) + "\n");
 }
 
 std::string Config::readNodeId(const std::string& path)

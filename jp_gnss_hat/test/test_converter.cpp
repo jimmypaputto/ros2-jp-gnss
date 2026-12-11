@@ -229,11 +229,12 @@ TEST_F(ConverterTest, NavigationRfBlockFields)
     EXPECT_FLOAT_EQ(msg.rf_blocks[0].agc_monitor, 50.0f);
 }
 
-TEST_F(ConverterTest, NavigationSatelliteFields)
+TEST_F(ConverterTest, SatelliteFields)
 {
     const auto nav = makeNavigation();
-    const auto msg = converter_->toNavigation(nav);
+    const auto msg = converter_->toSatellites(nav);
 
+    EXPECT_EQ(msg.header.frame_id, "gnss_frame");
     ASSERT_EQ(msg.satellites.size(), 2u);
     EXPECT_EQ(msg.satellites[0].gnss_id,
               static_cast<uint8_t>(EGnssId::GPS));
@@ -256,40 +257,42 @@ static RfBlockSpectrumData makeSpectrum(const uint8_t level)
     return spectrum;
 }
 
-TEST_F(ConverterTest, NavigationSpectrumFields)
+TEST_F(ConverterTest, SpectrumFields)
 {
     auto nav = makeNavigation();
     nav.rfBlocksSpectrumData.push_back(makeSpectrum(80));
-    const auto msg = converter_->toNavigation(nav);
+    const auto msg = converter_->toRfSpectrum(nav);
 
-    ASSERT_EQ(msg.rf_spectrum.size(), 1u);
-    EXPECT_EQ(msg.rf_spectrum[0].id, 0);
-    ASSERT_EQ(msg.rf_spectrum[0].data.size(), 256u);
-    EXPECT_EQ(msg.rf_spectrum[0].data[0], 80);
-    EXPECT_EQ(msg.rf_spectrum[0].span, 128000000u);
-    EXPECT_EQ(msg.rf_spectrum[0].resolution, 500000u);
-    EXPECT_EQ(msg.rf_spectrum[0].center_freq, 1583400000u);
-    EXPECT_EQ(msg.rf_spectrum[0].gain, 54);
+    ASSERT_TRUE(msg.has_value());
+    EXPECT_EQ(msg->header.frame_id, "gnss_frame");
+    ASSERT_EQ(msg->blocks.size(), 1u);
+    EXPECT_EQ(msg->blocks[0].id, 0);
+    ASSERT_EQ(msg->blocks[0].data.size(), 256u);
+    EXPECT_EQ(msg->blocks[0].data[0], 80);
+    EXPECT_EQ(msg->blocks[0].span, 128000000u);
+    EXPECT_EQ(msg->blocks[0].resolution, 500000u);
+    EXPECT_EQ(msg->blocks[0].center_freq, 1583400000u);
+    EXPECT_EQ(msg->blocks[0].gain, 54);
 }
 
-TEST_F(ConverterTest, NavigationSpectrumOnlyOncePerSpectrum)
+TEST_F(ConverterTest, SpectrumOnlyOncePerSpectrum)
 {
     auto nav = makeNavigation();
     nav.rfBlocksSpectrumData.push_back(makeSpectrum(80));
 
-    EXPECT_EQ(converter_->toNavigation(nav).rf_spectrum.size(), 1u);
-    EXPECT_TRUE(converter_->toNavigation(nav).rf_spectrum.empty());
-    EXPECT_TRUE(converter_->toNavigation(nav).rf_spectrum.empty());
+    EXPECT_TRUE(converter_->toRfSpectrum(nav).has_value());
+    EXPECT_FALSE(converter_->toRfSpectrum(nav).has_value());
+    EXPECT_FALSE(converter_->toRfSpectrum(nav).has_value());
 
     nav.rfBlocksSpectrumData[0].data[100] = 81;
-    EXPECT_EQ(converter_->toNavigation(nav).rf_spectrum.size(), 1u);
-    EXPECT_TRUE(converter_->toNavigation(nav).rf_spectrum.empty());
+    EXPECT_TRUE(converter_->toRfSpectrum(nav).has_value());
+    EXPECT_FALSE(converter_->toRfSpectrum(nav).has_value());
 }
 
-TEST_F(ConverterTest, NavigationWithoutSpectrumHasNone)
+TEST_F(ConverterTest, WithoutSpectrumNothingToPublish)
 {
     const auto nav = makeNavigation();
-    EXPECT_TRUE(converter_->toNavigation(nav).rf_spectrum.empty());
+    EXPECT_FALSE(converter_->toRfSpectrum(nav).has_value());
 }
 
 

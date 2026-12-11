@@ -19,8 +19,9 @@
 #include <geometry_msgs/msg/twist_with_covariance_stamped.hpp>
 
 #include <jp_gnss_hat_msgs/msg/navigation.hpp>
-#include <jp_gnss_hat_msgs/msg/rf_block_spectrum.hpp>
+#include <jp_gnss_hat_msgs/msg/rf_spectrum.hpp>
 #include <jp_gnss_hat_msgs/msg/rtk_corrections.hpp>
+#include <jp_gnss_hat_msgs/msg/satellites.hpp>
 
 
 namespace JimmyPaputto
@@ -34,8 +35,14 @@ public:
     Converter(std::string hatName, std::string frameId,
         rclcpp::Clock::SharedPtr clock);
 
-    // Not const: remembers the last published spectrum (see lastSpectrum_).
-    jp_gnss_hat_msgs::msg::Navigation toNavigation(const Navigation& navigation);
+    jp_gnss_hat_msgs::msg::Navigation toNavigation(
+        const Navigation& navigation) const;
+    jp_gnss_hat_msgs::msg::Satellites toSatellites(
+        const Navigation& navigation) const;
+    // Empty while the spectrum is the one returned before: gnsshat hands out
+    // the last UBX-MON-SPAN with every epoch, and it comes once per second.
+    std::optional<jp_gnss_hat_msgs::msg::RfSpectrum> toRfSpectrum(
+        const Navigation& navigation);
     sensor_msgs::msg::NavSatFix toNavSatFix(
         const Navigation& navigation) const;
     geometry_msgs::msg::TwistWithCovarianceStamped toTwist(
@@ -62,8 +69,6 @@ private:
     std::string hatName_;
     std::string frameId_;
     rclcpp::Clock::SharedPtr clock_;
-    // gnsshat hands out the last MON-SPAN with every epoch, so the spectrum
-    // goes out only when it differs from the one published before.
     std::vector<RfBlockSpectrumData> lastSpectrum_;
 };
 

@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string>
 
 #include <gtest/gtest.h>
@@ -995,6 +996,57 @@ TEST(ConfigConstellations, BadValuesThrow)
 }
 
 
+// --- node_id ---
+
+TEST(ConfigNodeId, ValidNames)
+{
+    EXPECT_TRUE(Config::isValidNodeId(""));
+    EXPECT_TRUE(Config::isValidNodeId("rover"));
+    EXPECT_TRUE(Config::isValidNodeId("Base_2"));
+}
+
+TEST(ConfigNodeId, InvalidNames)
+{
+    EXPECT_FALSE(Config::isValidNodeId("2rover"));
+    EXPECT_FALSE(Config::isValidNodeId("_rover"));
+    EXPECT_FALSE(Config::isValidNodeId("rtk-base"));
+    EXPECT_FALSE(Config::isValidNodeId("rtk base"));
+    EXPECT_FALSE(Config::isValidNodeId("rover/1"));
+}
+
+TEST(ConfigNodeId, InvalidNodeIdInYamlThrows)
+{
+    TmpFile tmp("node_id: \"rtk-base\"\n" + kMinimalYaml);
+    Config cfg;
+    EXPECT_THROW(cfg.loadFromYaml(tmp.path()), std::runtime_error);
+}
+
+TEST(ConfigNodeId, SaveNodeIdKeepsTheRest)
+{
+    TmpFile tmp(kFullYaml);
+    Config::saveNodeId(tmp.path(), "rover");
+
+    EXPECT_EQ(Config::readNodeId(tmp.path()), "rover");
+    Config cfg;
+    cfg.loadFromYaml(tmp.path());
+    EXPECT_EQ(cfg.nodeId(), "rover");
+    EXPECT_EQ(cfg.gnssConfig().measurementRate_Hz, 10);
+    ASSERT_TRUE(cfg.gnssConfig().geofencing.has_value());
+    EXPECT_EQ(cfg.gnssConfig().geofencing->geofences.size(), 2u);
+}
+
+TEST(ConfigNodeId, SaveEmptyNodeIdRemovesTheKey)
+{
+    TmpFile tmp("node_id: rover\n" + kMinimalYaml);
+    Config::saveNodeId(tmp.path(), "");
+
+    std::ifstream in(tmp.path());
+    const std::string content((std::istreambuf_iterator<char>(in)),
+        std::istreambuf_iterator<char>());
+    EXPECT_EQ(content.find("node_id"), std::string::npos);
+    EXPECT_EQ(Config::readNodeId(tmp.path()), "");
+}
+
 // --- Topics struct ---
 
 TEST(Topics, DefaultEmpty)
@@ -1002,12 +1054,16 @@ TEST(Topics, DefaultEmpty)
     Topics t;
     EXPECT_EQ(t.nodeName,      "jp_gnss_hat");
     EXPECT_EQ(t.navigation,    "/gnss/navigation");
+    EXPECT_EQ(t.satellites,    "/gnss/satellites");
+    EXPECT_EQ(t.rfSpectrum,    "/gnss/rf_spectrum");
     EXPECT_EQ(t.navSatFix,     "/gps/fix");
     EXPECT_EQ(t.velocity,      "/gps/vel");
     EXPECT_EQ(t.timeReference, "/gps/time_reference");
     EXPECT_EQ(t.geofencingCfg, "/gnss/geofencing_cfg");
     EXPECT_EQ(t.getConfig,     "/gnss/get_config");
     EXPECT_EQ(t.setConfig,     "/gnss/set_config");
+    EXPECT_EQ(t.setNodeId,     "/gnss/set_node_id");
+    EXPECT_EQ(t.diagnostics,   "/diagnostics");
     EXPECT_EQ(t.rtkCorrections, "/gnss/rtk/corrections");
 }
 
@@ -1016,9 +1072,13 @@ TEST(Topics, WithNodeId)
     Topics t("rover");
     EXPECT_EQ(t.nodeName,      "jp_gnss_hat_rover");
     EXPECT_EQ(t.navigation,    "/gnss/rover/navigation");
+    EXPECT_EQ(t.satellites,    "/gnss/rover/satellites");
+    EXPECT_EQ(t.rfSpectrum,    "/gnss/rover/rf_spectrum");
     EXPECT_EQ(t.geofencingCfg, "/gnss/rover/geofencing_cfg");
     EXPECT_EQ(t.getConfig,     "/gnss/rover/get_config");
     EXPECT_EQ(t.setConfig,     "/gnss/rover/set_config");
+    EXPECT_EQ(t.setNodeId,     "/gnss/rover/set_node_id");
+    EXPECT_EQ(t.diagnostics,   "/diagnostics");
     // Standard ROS topics unchanged regardless of node_id
     EXPECT_EQ(t.navSatFix,     "/gps/fix");
     EXPECT_EQ(t.velocity,      "/gps/vel");

@@ -11,8 +11,3 @@ PositionVelocityTime pvt
 DilutionOverPrecision dop
 GeofencingNav geofencing
 RfBlock[] rf_blocks
-SatelliteInfo[] satellites
-
-# The receiver refreshes the spectrum about once per second, so it is set
-# only in the first message after it changes and left empty otherwise.
-RfBlockSpectrum[] rf_spectrum

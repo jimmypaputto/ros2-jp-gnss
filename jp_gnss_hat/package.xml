@@ -21,6 +21,7 @@
   <depend>std_msgs</depend>
   <depend>sensor_msgs</depend>
   <depend>geometry_msgs</depend>
+  <depend>diagnostic_msgs</depend>
   <depend>ament_index_cpp</depend>
   <depend>jp_gnss_hat_msgs</depend>
   <depend>yaml-cpp</depend>

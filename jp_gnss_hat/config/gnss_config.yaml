@@ -25,7 +25,9 @@
 # corrections (/gnss/rtk/corrections) stay global — they are NOT prefixed.
 #
 # Leave commented out (or empty) for single-node setups — the default
-# names (e.g. /gnss/navigation) are used unchanged.
+# names (e.g. /gnss/navigation) are used unchanged. A letter followed by
+# letters, digits and underscores; the set_node_id service changes it at
+# runtime and saves it here.
 # node_id: "rover"
 
 # Measurement rate in Hz. The limit depends on the HAT and the constellations:
