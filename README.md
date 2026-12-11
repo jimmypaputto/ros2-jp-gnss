@@ -63,6 +63,7 @@ included, and save it to the YAML file. To run the node alone:
 
 | Task | Command (in `ros2-jp-gnss/docker`) |
 |------|---------|
+| Start | `sudo docker compose up -d` |
 | Logs | `sudo docker compose logs -f gnss` |
 | Restart | `sudo docker compose restart` |
 | ROS 2 shell in the container | `sudo docker compose exec gnss /entrypoint.sh bash` |
