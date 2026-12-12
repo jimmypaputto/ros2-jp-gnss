@@ -64,7 +64,7 @@ frame_id: gnss_link
 # Dynamic model of the receiver, one of:
 #   portable, stationary, pedestrian, automotive, sea, airborne_1g,
 #   airborne_2g, airborne_4g, wrist, bike, mower, escooter
-dynamic_model: stationary
+dynamic_model: portable
 
 # Timepulse pin configuration.
 # Remove the whole section to disable the timepulse pin.
