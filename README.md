@@ -175,8 +175,8 @@ CMake fetches it from GitHub. Supported gnsshat release: `v3.0.1`.
 The node reads one YAML file. Every key, with comments, is in
 [jp_gnss_hat/config/gnss_config.yaml](jp_gnss_hat/config/gnss_config.yaml); ready configs
 (RTK base, RTK rover, geofencing, no timepulse) are in
-[jp_gnss_hat/config/examples/](jp_gnss_hat/config/examples). The detailed description of
-every key will be in the documentation.
+[jp_gnss_hat/config/examples/](jp_gnss_hat/config/examples). The documentation
+[describes every key](https://docs.jimmypaputto.com/gnss-hat/ros2/configuration/).
 
 A minimal config: 5 Hz navigation, timepulse on, standard topics:
 
