@@ -90,6 +90,7 @@ GnssNode::CallbackReturn GnssNode::on_configure(
         {
             RCLCPP_ERROR(get_logger(), "Failed to load config %s: %s",
                 configPath_.c_str(), e.what());
+            releaseResources();
             return CallbackReturn::FAILURE;
         }
     }
@@ -128,6 +129,7 @@ GnssNode::CallbackReturn GnssNode::on_configure(
     catch (const std::exception& e)
     {
         RCLCPP_ERROR(get_logger(), "Failed to start GNSS HAT: %s", e.what());
+        releaseResources();
         return CallbackReturn::FAILURE;
     }
     if (!started)
@@ -137,6 +139,7 @@ GnssNode::CallbackReturn GnssNode::on_configure(
             "the receiver did not accept it. The reason is printed by gnsshat "
             "on stderr just above (e.g. \"[GnssConfig] Invalid navigation "
             "filter ...\").");
+        releaseResources();
         return CallbackReturn::FAILURE;
     }
 
@@ -188,7 +191,10 @@ GnssNode::CallbackReturn GnssNode::on_configure(
             config_.ntrip()
         );
         if (!rtkInitialized)
+        {
+            releaseResources();
             return CallbackReturn::FAILURE;
+        }
     }
 
     return CallbackReturn::SUCCESS;
