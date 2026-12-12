@@ -10,7 +10,6 @@
 #include <chrono>
 #include <exception>
 
-#include <ament_index_cpp/get_package_share_directory.hpp>
 #include <lifecycle_msgs/msg/state.hpp>
 #include <lifecycle_msgs/msg/transition.hpp>
 
@@ -18,15 +17,16 @@
 namespace JimmyPaputto
 {
 
-GnssNode::GnssNode(const std::string& nodeId)
+GnssNode::GnssNode(const std::string& nodeId, const std::string& configPath)
 :   LifecycleNode(Topics(nodeId).nodeName),
     hat_(nullptr, [](IGnssHat* p){ delete p; }),
-    topics_(nodeId)
+    topics_(nodeId),
+    configPath_(configPath)
 {
-    const auto pkgShare =
-        ament_index_cpp::get_package_share_directory("jp_gnss_hat");
+    rcl_interfaces::msg::ParameterDescriptor configFileDescriptor;
+    configFileDescriptor.read_only = true;
     declare_parameter<std::string>(
-        "config_file", pkgShare + "/config/gnss_config.yaml");
+        "config_file", configPath_, configFileDescriptor);
 
     geofencingCfgService_ = create_service<jp_gnss_hat_msgs::srv::GetGeofencingCfg>(
         topics_.geofencingCfg,
@@ -72,7 +72,6 @@ GnssNode::CallbackReturn GnssNode::on_configure(
 
     hat_->softResetUbloxSom_HotStart();
 
-    configPath_ = get_parameter("config_file").as_string();
     if (pendingConfig_)
     {
         config_ = std::move(*pendingConfig_);

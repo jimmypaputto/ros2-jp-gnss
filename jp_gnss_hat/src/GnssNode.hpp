@@ -42,7 +42,7 @@ public:
     using CallbackReturn =
         rclcpp_lifecycle::node_interfaces::LifecycleNodeInterface::CallbackReturn;
 
-    explicit GnssNode(const std::string& nodeId = "");
+    GnssNode(const std::string& nodeId, const std::string& configPath);
     ~GnssNode() override;
 
     CallbackReturn on_configure(const rclcpp_lifecycle::State& state) override;
