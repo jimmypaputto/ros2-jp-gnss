@@ -148,8 +148,7 @@ GnssNode::CallbackReturn GnssNode::on_configure(
 
     RCLCPP_INFO(get_logger(), "GNSS HAT configured");
 
-    converter_ = std::make_unique<Converter>(
-        hatName_, config_.frameId(), get_clock());
+    converter_ = std::make_unique<Converter>(hatName_, config_.frameId());
 
     navPublisher_ = create_publisher<jp_gnss_hat_msgs::msg::Navigation>(
         topics_.navigation, 10);
@@ -291,17 +290,20 @@ void GnssNode::releaseResources()
 
 void GnssNode::sendNavigation(const Navigation& navigation)
 {
-    navPublisher_->publish(converter_->toNavigation(navigation));
-    satellitesPub_->publish(converter_->toSatellites(navigation));
-    if (const auto spectrum = converter_->toRfSpectrum(navigation))
+    const auto stamp = now();
+
+    navPublisher_->publish(converter_->toNavigation(navigation, stamp));
+    satellitesPub_->publish(converter_->toSatellites(navigation, stamp));
+    if (const auto spectrum = converter_->toRfSpectrum(navigation, stamp))
         rfSpectrumPub_->publish(*spectrum);
 
     if (config_.publishStandardTopics())
     {
-        navSatFixPub_->publish(converter_->toNavSatFix(navigation));
-        velPub_->publish(converter_->toTwist(navigation.pvt));
+        navSatFixPub_->publish(converter_->toNavSatFix(navigation, stamp));
+        velPub_->publish(converter_->toTwist(navigation.pvt, stamp));
 
-        if (const auto timeRef = converter_->toTimeReference(navigation.pvt))
+        if (const auto timeRef =
+                converter_->toTimeReference(navigation.pvt, stamp))
             timeRefPub_->publish(*timeRef);
     }
 }

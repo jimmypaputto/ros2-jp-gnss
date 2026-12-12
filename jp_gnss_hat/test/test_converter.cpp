@@ -17,17 +17,10 @@ namespace JimmyPaputto::test
 class ConverterTest : public ::testing::Test
 {
 protected:
-    static void SetUpTestSuite()
-    {
-        if (!rclcpp::ok())
-            rclcpp::init(0, nullptr);
-    }
-
     void SetUp() override
     {
-        clock_ = std::make_shared<rclcpp::Clock>(RCL_ROS_TIME);
         converter_ = std::make_unique<Converter>(
-            "L1/L5 GNSS RTK HAT", "gnss_frame", clock_);
+            "L1/L5 GNSS RTK HAT", "gnss_frame");
     }
 
     Navigation makeNavigation() const
@@ -116,7 +109,7 @@ protected:
         return nav;
     }
 
-    rclcpp::Clock::SharedPtr clock_;
+    const rclcpp::Time stamp_{1234, 5678, RCL_ROS_TIME};
     std::unique_ptr<Converter> converter_;
 };
 
@@ -126,7 +119,7 @@ protected:
 TEST_F(ConverterTest, NavigationPvtFields)
 {
     const auto nav = makeNavigation();
-    const auto msg = converter_->toNavigation(nav);
+    const auto msg = converter_->toNavigation(nav, stamp_);
 
     EXPECT_EQ(msg.header.frame_id, "gnss_frame");
     EXPECT_EQ(msg.hat_name, "L1/L5 GNSS RTK HAT");
@@ -162,10 +155,10 @@ TEST_F(ConverterTest, NavigationAltitudeKeepsSubMillimetre)
     nav.pvt.altitude = 130.1234;
     nav.pvt.altitudeMSL = 2096.5432;
 
-    const auto msg = converter_->toNavigation(nav);
+    const auto msg = converter_->toNavigation(nav, stamp_);
     EXPECT_DOUBLE_EQ(msg.pvt.altitude, 130.1234);
     EXPECT_DOUBLE_EQ(msg.pvt.altitude_msl, 2096.5432);
-    EXPECT_DOUBLE_EQ(converter_->toNavSatFix(nav).altitude, 130.1234);
+    EXPECT_DOUBLE_EQ(converter_->toNavSatFix(nav, stamp_).altitude, 130.1234);
 }
 
 TEST_F(ConverterTest, NavigationLastCorrectionAge)
@@ -173,23 +166,24 @@ TEST_F(ConverterTest, NavigationLastCorrectionAge)
     auto nav = makeNavigation();
 
     nav.pvt.lastCorrectionAge = ECorrectionAge::Under1s;
-    EXPECT_EQ(converter_->toNavigation(nav).pvt.last_correction_age, 1);
+    EXPECT_EQ(converter_->toNavigation(nav, stamp_).pvt.last_correction_age, 1);
     nav.pvt.lastCorrectionAge = ECorrectionAge::From30To45s;
-    EXPECT_EQ(converter_->toNavigation(nav).pvt.last_correction_age, 8);
+    EXPECT_EQ(converter_->toNavigation(nav, stamp_).pvt.last_correction_age, 8);
     nav.pvt.lastCorrectionAge = ECorrectionAge::AtLeast120s;
-    EXPECT_EQ(converter_->toNavigation(nav).pvt.last_correction_age, 12);
+    EXPECT_EQ(
+        converter_->toNavigation(nav, stamp_).pvt.last_correction_age, 12);
     nav.pvt.lastCorrectionAge = ECorrectionAge::NotAvailable;
-    EXPECT_EQ(converter_->toNavigation(nav).pvt.last_correction_age, 0);
+    EXPECT_EQ(converter_->toNavigation(nav, stamp_).pvt.last_correction_age, 0);
 
     // Without corrections the age is NotAvailable, the zero of the enum.
     nav.pvt = PositionVelocityTime{};
-    EXPECT_EQ(converter_->toNavigation(nav).pvt.last_correction_age, 0);
+    EXPECT_EQ(converter_->toNavigation(nav, stamp_).pvt.last_correction_age, 0);
 }
 
 TEST_F(ConverterTest, NavigationDopFields)
 {
     const auto nav = makeNavigation();
-    const auto msg = converter_->toNavigation(nav);
+    const auto msg = converter_->toNavigation(nav, stamp_);
 
     EXPECT_EQ(msg.dop.itow, 52245400u);
     EXPECT_FLOAT_EQ(msg.dop.geometric, 1.2f);
@@ -204,7 +198,7 @@ TEST_F(ConverterTest, NavigationDopFields)
 TEST_F(ConverterTest, NavigationGeofencingFields)
 {
     const auto nav = makeNavigation();
-    const auto msg = converter_->toNavigation(nav);
+    const auto msg = converter_->toNavigation(nav, stamp_);
 
     EXPECT_EQ(msg.geofencing.itow, 12345u);
     EXPECT_EQ(msg.geofencing.geofencing_status,
@@ -217,7 +211,7 @@ TEST_F(ConverterTest, NavigationGeofencingFields)
 TEST_F(ConverterTest, NavigationRfBlockFields)
 {
     const auto nav = makeNavigation();
-    const auto msg = converter_->toNavigation(nav);
+    const auto msg = converter_->toNavigation(nav, stamp_);
 
     ASSERT_EQ(msg.rf_blocks.size(), 1u);
     EXPECT_EQ(msg.rf_blocks[0].band, 1);
@@ -232,7 +226,7 @@ TEST_F(ConverterTest, NavigationRfBlockFields)
 TEST_F(ConverterTest, SatelliteFields)
 {
     const auto nav = makeNavigation();
-    const auto msg = converter_->toSatellites(nav);
+    const auto msg = converter_->toSatellites(nav, stamp_);
 
     EXPECT_EQ(msg.header.frame_id, "gnss_frame");
     ASSERT_EQ(msg.satellites.size(), 2u);
@@ -261,7 +255,7 @@ TEST_F(ConverterTest, SpectrumFields)
 {
     auto nav = makeNavigation();
     nav.rfBlocksSpectrumData.push_back(makeSpectrum(80));
-    const auto msg = converter_->toRfSpectrum(nav);
+    const auto msg = converter_->toRfSpectrum(nav, stamp_);
 
     ASSERT_TRUE(msg.has_value());
     EXPECT_EQ(msg->header.frame_id, "gnss_frame");
@@ -280,19 +274,19 @@ TEST_F(ConverterTest, SpectrumOnlyOncePerSpectrum)
     auto nav = makeNavigation();
     nav.rfBlocksSpectrumData.push_back(makeSpectrum(80));
 
-    EXPECT_TRUE(converter_->toRfSpectrum(nav).has_value());
-    EXPECT_FALSE(converter_->toRfSpectrum(nav).has_value());
-    EXPECT_FALSE(converter_->toRfSpectrum(nav).has_value());
+    EXPECT_TRUE(converter_->toRfSpectrum(nav, stamp_).has_value());
+    EXPECT_FALSE(converter_->toRfSpectrum(nav, stamp_).has_value());
+    EXPECT_FALSE(converter_->toRfSpectrum(nav, stamp_).has_value());
 
     nav.rfBlocksSpectrumData[0].data[100] = 81;
-    EXPECT_TRUE(converter_->toRfSpectrum(nav).has_value());
-    EXPECT_FALSE(converter_->toRfSpectrum(nav).has_value());
+    EXPECT_TRUE(converter_->toRfSpectrum(nav, stamp_).has_value());
+    EXPECT_FALSE(converter_->toRfSpectrum(nav, stamp_).has_value());
 }
 
 TEST_F(ConverterTest, WithoutSpectrumNothingToPublish)
 {
     const auto nav = makeNavigation();
-    EXPECT_FALSE(converter_->toRfSpectrum(nav).has_value());
+    EXPECT_FALSE(converter_->toRfSpectrum(nav, stamp_).has_value());
 }
 
 
@@ -301,7 +295,7 @@ TEST_F(ConverterTest, WithoutSpectrumNothingToPublish)
 TEST_F(ConverterTest, NavSatFixPosition)
 {
     const auto nav = makeNavigation();
-    const auto fix = converter_->toNavSatFix(nav);
+    const auto fix = converter_->toNavSatFix(nav, stamp_);
 
     EXPECT_DOUBLE_EQ(fix.latitude, 52.2297);
     EXPECT_DOUBLE_EQ(fix.longitude, 21.0122);
@@ -311,14 +305,36 @@ TEST_F(ConverterTest, NavSatFixPosition)
 TEST_F(ConverterTest, StandardMessagesUseFrameId)
 {
     const auto nav = makeNavigation();
-    EXPECT_EQ(converter_->toNavSatFix(nav).header.frame_id, "gnss_frame");
-    EXPECT_EQ(converter_->toTwist(nav.pvt).header.frame_id, "gnss_frame");
+    EXPECT_EQ(converter_->toNavSatFix(nav, stamp_).header.frame_id,
+        "gnss_frame");
+    EXPECT_EQ(converter_->toTwist(nav.pvt, stamp_).header.frame_id,
+        "gnss_frame");
+}
+
+static void expectStamp(const builtin_interfaces::msg::Time& stamp)
+{
+    EXPECT_EQ(stamp.sec, 1234);
+    EXPECT_EQ(stamp.nanosec, 5678u);
+}
+
+TEST_F(ConverterTest, EveryMessageOfAnEpochHasItsStamp)
+{
+    auto nav = makeNavigation();
+    nav.rfBlocksSpectrumData.push_back(makeSpectrum(80));
+
+    expectStamp(converter_->toNavigation(nav, stamp_).header.stamp);
+    expectStamp(converter_->toSatellites(nav, stamp_).header.stamp);
+    expectStamp(converter_->toRfSpectrum(nav, stamp_).value().header.stamp);
+    expectStamp(converter_->toNavSatFix(nav, stamp_).header.stamp);
+    expectStamp(converter_->toTwist(nav.pvt, stamp_).header.stamp);
+    expectStamp(
+        converter_->toTimeReference(nav.pvt, stamp_).value().header.stamp);
 }
 
 TEST_F(ConverterTest, NavSatFixCovariance)
 {
     const auto nav = makeNavigation();
-    const auto fix = converter_->toNavSatFix(nav);
+    const auto fix = converter_->toNavSatFix(nav, stamp_);
 
     // gnsshat reports accuracy in metres: variance = accuracy²
     const double hVar = 1.5 * 1.5;
@@ -336,7 +352,7 @@ TEST_F(ConverterTest, NavSatFixCovarianceIsSquareOfMetres)
     auto nav = makeNavigation();
     nav.pvt.horizontalAccuracy = 0.014f;
     nav.pvt.verticalAccuracy = 25.0f;
-    const auto fix = converter_->toNavSatFix(nav);
+    const auto fix = converter_->toNavSatFix(nav, stamp_);
 
     const double h = static_cast<double>(0.014f);
     EXPECT_DOUBLE_EQ(fix.position_covariance[0], h * h);
@@ -352,22 +368,22 @@ TEST_F(ConverterTest, NavSatFixStatusMapping)
 
     // GpsFix2D3D → STATUS_FIX
     nav.pvt.fixQuality = EFixQuality::GpsFix2D3D;
-    EXPECT_EQ(converter_->toNavSatFix(nav).status.status,
+    EXPECT_EQ(converter_->toNavSatFix(nav, stamp_).status.status,
               sensor_msgs::msg::NavSatStatus::STATUS_FIX);
 
     // DGNSS → STATUS_SBAS_FIX
     nav.pvt.fixQuality = EFixQuality::DGNSS;
-    EXPECT_EQ(converter_->toNavSatFix(nav).status.status,
+    EXPECT_EQ(converter_->toNavSatFix(nav, stamp_).status.status,
               sensor_msgs::msg::NavSatStatus::STATUS_SBAS_FIX);
 
     // FixedRTK → STATUS_GBAS_FIX
     nav.pvt.fixQuality = EFixQuality::FixedRTK;
-    EXPECT_EQ(converter_->toNavSatFix(nav).status.status,
+    EXPECT_EQ(converter_->toNavSatFix(nav, stamp_).status.status,
               sensor_msgs::msg::NavSatStatus::STATUS_GBAS_FIX);
 
     // Invalid → STATUS_NO_FIX
     nav.pvt.fixQuality = EFixQuality::Invalid;
-    EXPECT_EQ(converter_->toNavSatFix(nav).status.status,
+    EXPECT_EQ(converter_->toNavSatFix(nav, stamp_).status.status,
               sensor_msgs::msg::NavSatStatus::STATUS_NO_FIX);
 }
 
@@ -380,7 +396,7 @@ TEST_F(ConverterTest, NavSatFixNoFixWithoutGnssFixOk)
             EFixQuality::FloatRtk, EFixQuality::FixedRTK})
     {
         nav.pvt.fixQuality = quality;
-        EXPECT_EQ(converter_->toNavSatFix(nav).status.status,
+        EXPECT_EQ(converter_->toNavSatFix(nav, stamp_).status.status,
                   sensor_msgs::msg::NavSatStatus::STATUS_NO_FIX)
             << static_cast<int>(quality);
     }
@@ -389,7 +405,7 @@ TEST_F(ConverterTest, NavSatFixNoFixWithoutGnssFixOk)
 TEST_F(ConverterTest, NavSatFixServiceDetection)
 {
     const auto nav = makeNavigation();
-    const auto fix = converter_->toNavSatFix(nav);
+    const auto fix = converter_->toNavSatFix(nav, stamp_);
 
     EXPECT_TRUE(fix.status.service &
                 sensor_msgs::msg::NavSatStatus::SERVICE_GPS);
@@ -406,7 +422,7 @@ TEST_F(ConverterTest, TwistIsEnuFromNed)
     nav.pvt.velocityNorth = 1.5f;
     nav.pvt.velocityEast = -0.5f;
     nav.pvt.velocityDown = 0.2f;
-    const auto twist = converter_->toTwist(nav.pvt);
+    const auto twist = converter_->toTwist(nav.pvt, stamp_);
 
     EXPECT_NEAR(twist.twist.twist.linear.x, -0.5, 1e-6);  // East
     EXPECT_NEAR(twist.twist.twist.linear.y, 1.5, 1e-6);   // North
@@ -416,7 +432,7 @@ TEST_F(ConverterTest, TwistIsEnuFromNed)
 TEST_F(ConverterTest, TwistCovariance)
 {
     const auto nav = makeNavigation();
-    const auto twist = converter_->toTwist(nav.pvt);
+    const auto twist = converter_->toTwist(nav.pvt, stamp_);
 
     const double sVar = 0.1 * 0.1;  // speedAccuracy = 0.1
     EXPECT_NEAR(twist.twist.covariance[0], sVar, 1e-6);   // vx-vx
@@ -434,7 +450,7 @@ TEST_F(ConverterTest, TwistCovariance)
 TEST_F(ConverterTest, TimeReferenceValid)
 {
     const auto nav = makeNavigation();
-    const auto timeRef = converter_->toTimeReference(nav.pvt);
+    const auto timeRef = converter_->toTimeReference(nav.pvt, stamp_);
 
     ASSERT_TRUE(timeRef.has_value());
     EXPECT_EQ(timeRef->header.frame_id, "gnss_frame");
@@ -451,7 +467,7 @@ TEST_F(ConverterTest, TimeReferenceNegativeNanoIsBeforeTheSecond)
     auto nav = makeNavigation();
     nav.pvt.utc.nano = -464'245;
 
-    const auto timeRef = converter_->toTimeReference(nav.pvt);
+    const auto timeRef = converter_->toTimeReference(nav.pvt, stamp_);
 
     ASSERT_TRUE(timeRef.has_value());
     EXPECT_EQ(timeRef->time_ref.sec, 1773585044);
@@ -463,7 +479,7 @@ TEST_F(ConverterTest, TimeReferenceSkippedWithoutValidDate)
     auto nav = makeNavigation();
     nav.pvt.date.valid = false;
 
-    EXPECT_FALSE(converter_->toTimeReference(nav.pvt).has_value());
+    EXPECT_FALSE(converter_->toTimeReference(nav.pvt, stamp_).has_value());
 }
 
 TEST_F(ConverterTest, TimeReferenceSkippedWithoutValidUtc)
@@ -471,7 +487,7 @@ TEST_F(ConverterTest, TimeReferenceSkippedWithoutValidUtc)
     auto nav = makeNavigation();
     nav.pvt.utc.valid = false;
 
-    EXPECT_FALSE(converter_->toTimeReference(nav.pvt).has_value());
+    EXPECT_FALSE(converter_->toTimeReference(nav.pvt, stamp_).has_value());
 }
 
 

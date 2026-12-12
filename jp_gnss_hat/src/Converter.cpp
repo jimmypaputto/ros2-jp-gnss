@@ -160,18 +160,16 @@ static_assert(SatelliteInfoMsg::QUALITY_CODE_AND_CARRIER_LOCKED_3 ==
 
 }  // namespace
 
-Converter::Converter(std::string hatName, std::string frameId,
-    rclcpp::Clock::SharedPtr clock)
+Converter::Converter(std::string hatName, std::string frameId)
 :   hatName_(std::move(hatName)),
-    frameId_(std::move(frameId)),
-    clock_(std::move(clock))
+    frameId_(std::move(frameId))
 {
 }
 
-std_msgs::msg::Header Converter::makeHeader() const
+std_msgs::msg::Header Converter::makeHeader(const rclcpp::Time& stamp) const
 {
     std_msgs::msg::Header header;
-    header.stamp = clock_->now();
+    header.stamp = stamp;
     header.frame_id = frameId_;
     return header;
 }
@@ -330,11 +328,11 @@ bool sameSpectrum(const std::vector<RfBlockSpectrumData>& a,
 }  // namespace
 
 jp_gnss_hat_msgs::msg::Navigation Converter::toNavigation(
-    const Navigation& navigation) const
+    const Navigation& navigation, const rclcpp::Time& stamp) const
 {
     jp_gnss_hat_msgs::msg::Navigation msg;
 
-    msg.header = makeHeader();
+    msg.header = makeHeader(stamp);
     msg.hat_name = hatName_;
     msg.pvt = toPvt(navigation.pvt);
     msg.dop = toDop(navigation.dop);
@@ -347,11 +345,11 @@ jp_gnss_hat_msgs::msg::Navigation Converter::toNavigation(
 }
 
 jp_gnss_hat_msgs::msg::Satellites Converter::toSatellites(
-    const Navigation& navigation) const
+    const Navigation& navigation, const rclcpp::Time& stamp) const
 {
     jp_gnss_hat_msgs::msg::Satellites msg;
 
-    msg.header = makeHeader();
+    msg.header = makeHeader(stamp);
     msg.satellites.reserve(navigation.satellites.size());
     for (const auto& sat : navigation.satellites)
         msg.satellites.push_back(toSatelliteInfo(sat));
@@ -360,7 +358,7 @@ jp_gnss_hat_msgs::msg::Satellites Converter::toSatellites(
 }
 
 std::optional<jp_gnss_hat_msgs::msg::RfSpectrum> Converter::toRfSpectrum(
-    const Navigation& navigation)
+    const Navigation& navigation, const rclcpp::Time& stamp)
 {
     if (navigation.rfBlocksSpectrumData.empty()
         || sameSpectrum(navigation.rfBlocksSpectrumData, lastSpectrum_))
@@ -370,7 +368,7 @@ std::optional<jp_gnss_hat_msgs::msg::RfSpectrum> Converter::toRfSpectrum(
 
     jp_gnss_hat_msgs::msg::RfSpectrum msg;
 
-    msg.header = makeHeader();
+    msg.header = makeHeader(stamp);
     msg.blocks.reserve(lastSpectrum_.size());
     for (const auto& spectrum : lastSpectrum_)
         msg.blocks.push_back(toRfBlockSpectrum(spectrum));
@@ -379,10 +377,10 @@ std::optional<jp_gnss_hat_msgs::msg::RfSpectrum> Converter::toRfSpectrum(
 }
 
 sensor_msgs::msg::NavSatFix Converter::toNavSatFix(
-    const Navigation& navigation) const
+    const Navigation& navigation, const rclcpp::Time& stamp) const
 {
     sensor_msgs::msg::NavSatFix fix;
-    fix.header = makeHeader();
+    fix.header = makeHeader(stamp);
     const auto& pvt = navigation.pvt;
 
     // Map fix_quality to NavSatStatus
@@ -475,10 +473,10 @@ sensor_msgs::msg::NavSatFix Converter::toNavSatFix(
 }
 
 geometry_msgs::msg::TwistWithCovarianceStamped Converter::toTwist(
-    const PositionVelocityTime& pvt) const
+    const PositionVelocityTime& pvt, const rclcpp::Time& stamp) const
 {
     geometry_msgs::msg::TwistWithCovarianceStamped twist;
-    twist.header = makeHeader();
+    twist.header = makeHeader(stamp);
 
     // ENU from the NED velocity of NAV-PVT. Unlike speed over ground and
     // heading it has a vertical part and stays valid when standing still.
@@ -510,14 +508,14 @@ geometry_msgs::msg::TwistWithCovarianceStamped Converter::toTwist(
 }
 
 std::optional<sensor_msgs::msg::TimeReference> Converter::toTimeReference(
-    const PositionVelocityTime& pvt) const
+    const PositionVelocityTime& pvt, const rclcpp::Time& stamp) const
 {
     // A UTC time without a valid date cannot form an epoch
     if (!pvt.date.valid || !pvt.utc.valid)
         return std::nullopt;
 
     sensor_msgs::msg::TimeReference timeRef;
-    timeRef.header = makeHeader();
+    timeRef.header = makeHeader(stamp);
 
     struct tm t{};
     t.tm_year = pvt.date.year - 1900;

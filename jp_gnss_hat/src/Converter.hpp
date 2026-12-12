@@ -31,27 +31,27 @@ class Converter
 {
 public:
     // frameId is the antenna TF frame in every header; hatName fills
-    // Navigation.hat_name.
-    Converter(std::string hatName, std::string frameId,
-        rclcpp::Clock::SharedPtr clock);
+    // Navigation.hat_name. Every header takes the given stamp, one per epoch,
+    // so all the messages of an epoch carry the same time.
+    Converter(std::string hatName, std::string frameId);
 
     jp_gnss_hat_msgs::msg::Navigation toNavigation(
-        const Navigation& navigation) const;
+        const Navigation& navigation, const rclcpp::Time& stamp) const;
     jp_gnss_hat_msgs::msg::Satellites toSatellites(
-        const Navigation& navigation) const;
+        const Navigation& navigation, const rclcpp::Time& stamp) const;
     // Empty while the spectrum is the one returned before: gnsshat hands out
     // the last UBX-MON-SPAN with every epoch, and it comes once per second.
     std::optional<jp_gnss_hat_msgs::msg::RfSpectrum> toRfSpectrum(
-        const Navigation& navigation);
+        const Navigation& navigation, const rclcpp::Time& stamp);
     sensor_msgs::msg::NavSatFix toNavSatFix(
-        const Navigation& navigation) const;
+        const Navigation& navigation, const rclcpp::Time& stamp) const;
     geometry_msgs::msg::TwistWithCovarianceStamped toTwist(
-        const PositionVelocityTime& pvt) const;
+        const PositionVelocityTime& pvt, const rclcpp::Time& stamp) const;
     std::optional<sensor_msgs::msg::TimeReference> toTimeReference(
-        const PositionVelocityTime& pvt) const;
+        const PositionVelocityTime& pvt, const rclcpp::Time& stamp) const;
 
 private:
-    std_msgs::msg::Header makeHeader() const;
+    std_msgs::msg::Header makeHeader(const rclcpp::Time& stamp) const;
 
     static jp_gnss_hat_msgs::msg::PositionVelocityTime toPvt(
         const PositionVelocityTime& pvt);
@@ -68,7 +68,6 @@ private:
 
     std::string hatName_;
     std::string frameId_;
-    rclcpp::Clock::SharedPtr clock_;
     std::vector<RfBlockSpectrumData> lastSpectrum_;
 };
 
