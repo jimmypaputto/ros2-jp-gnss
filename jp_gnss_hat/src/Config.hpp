@@ -7,6 +7,7 @@
 
 #include <optional>
 #include <string>
+#include <vector>
 
 #include <jimmypaputto/GnssHat.hpp>
 
@@ -25,7 +26,8 @@ class Config
 public:
     Config() = default;
 
-    void loadFromYaml(const std::string& path);
+    // Returns the keys of the file that no setting reads, e.g. a misspelt one.
+    std::vector<std::string> loadFromYaml(const std::string& path);
     void saveToYaml(const std::string& path) const;
 
     jp_gnss_hat_msgs::msg::GnssConfig toMsg() const;

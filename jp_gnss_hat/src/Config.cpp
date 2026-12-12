@@ -500,9 +500,94 @@ void saveConstellations(
     out << YAML::EndMap;
 }
 
+bool isMap(const YAML::Node& node)
+{
+    return node.IsDefined() && node.IsMap();
+}
+
+void addUnknownKeys(const YAML::Node& node, const std::string& path,
+    const std::vector<std::string>& knownKeys,
+    std::vector<std::string>& unknownKeys)
+{
+    if (!isMap(node))
+        return;
+
+    for (const auto& entry : node)
+    {
+        const auto& key = entry.first.Scalar();
+        if (std::ranges::find(knownKeys, key) == knownKeys.end())
+            unknownKeys.push_back(yaml::joinKey(path, key));
+    }
+}
+
+// The loaders look up the keys they know and never see any other: an optional
+// key with a typo silently takes its default.
+std::vector<std::string> findUnknownKeys(const YAML::Node& root)
+{
+    const std::vector<std::string> pulseKeys{"frequency", "pulse_width"};
+
+    std::vector<std::string> unknownKeys;
+    addUnknownKeys(root, "", {"node_id", "measurement_rate_hz",
+        "publish_standard_topics", "frame_id", "save_to_flash",
+        "dynamic_model", "timepulse", "geofencing", "navigation_filters",
+        "constellations", "rtk"}, unknownKeys);
+
+    const YAML::Node timepulse = root["timepulse"];
+    addUnknownKeys(timepulse, "timepulse",
+        {"active", "fixed_pulse", "pulse_when_no_fix", "polarity"},
+        unknownKeys);
+    if (isMap(timepulse))
+    {
+        addUnknownKeys(timepulse["fixed_pulse"], "timepulse.fixed_pulse",
+            pulseKeys, unknownKeys);
+        addUnknownKeys(timepulse["pulse_when_no_fix"],
+            "timepulse.pulse_when_no_fix", pulseKeys, unknownKeys);
+    }
+
+    const YAML::Node geofencing = root["geofencing"];
+    addUnknownKeys(geofencing, "geofencing",
+        {"confidence_level", "pio_pin_polarity", "geofences"}, unknownKeys);
+    if (isMap(geofencing))
+    {
+        const YAML::Node fences = geofencing["geofences"];
+        if (fences.IsDefined() && fences.IsSequence())
+        {
+            for (size_t i = 0; i < fences.size(); ++i)
+            {
+                addUnknownKeys(fences[i],
+                    "geofencing.geofences[" + std::to_string(i) + "]",
+                    {"lat", "lon", "radius"}, unknownKeys);
+            }
+        }
+    }
+
+    addUnknownKeys(root["navigation_filters"], "navigation_filters",
+        {"min_svs", "max_svs", "min_cno_dbhz", "min_elev_deg", "n_cno_thrs",
+            "cno_thrs_dbhz", "fix_mode", "pdop_mask_x10", "tdop_mask_x10",
+            "p_acc_mask_m", "t_acc_mask_m"}, unknownKeys);
+
+    addUnknownKeys(root["constellations"], "constellations",
+        {"gps", "galileo", "beidou", "glonass", "qzss", "sbas"}, unknownKeys);
+
+    const YAML::Node rtk = root["rtk"];
+    addUnknownKeys(rtk, "rtk", {"mode", "base", "ntrip"}, unknownKeys);
+    if (isMap(rtk))
+    {
+        addUnknownKeys(rtk["base"], "rtk.base", {"type",
+            "min_observation_time_s", "required_accuracy_m", "x_m", "y_m",
+            "z_m", "latitude_deg", "longitude_deg", "height_m",
+            "position_accuracy_m", "corrections"}, unknownKeys);
+        addUnknownKeys(rtk["ntrip"], "rtk.ntrip", {"host", "port",
+            "mountpoint", "username", "password", "gga_interval_s"},
+            unknownKeys);
+    }
+
+    return unknownKeys;
+}
+
 }  // namespace
 
-void Config::loadFromYaml(const std::string& path)
+std::vector<std::string> Config::loadFromYaml(const std::string& path)
 {
     const YAML::Node root = YAML::LoadFile(path);
     if (!root.IsMap())
@@ -563,6 +648,8 @@ void Config::loadFromYaml(const std::string& path)
     publishStandardTopics_ = publishStandardTopics;
     ntrip_ = ntrip;
     gnssConfig_ = config;
+
+    return findUnknownKeys(root);
 }
 
 void Config::saveToYaml(const std::string& path) const

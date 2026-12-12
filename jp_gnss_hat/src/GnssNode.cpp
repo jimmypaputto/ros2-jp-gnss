@@ -84,7 +84,11 @@ GnssNode::CallbackReturn GnssNode::on_configure(
             configPath_.c_str());
         try
         {
-            config_.loadFromYaml(configPath_);
+            for (const auto& key : config_.loadFromYaml(configPath_))
+            {
+                RCLCPP_WARN(get_logger(), "Unknown key '%s' in %s is ignored",
+                    key.c_str(), configPath_.c_str());
+            }
         }
         catch (const std::exception& e)
         {

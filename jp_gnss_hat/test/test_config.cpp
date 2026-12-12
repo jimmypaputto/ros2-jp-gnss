@@ -2,11 +2,13 @@
  * Jimmy Paputto 2026
  */
 
+#include <algorithm>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -468,6 +470,22 @@ TEST(ConfigShipped, AllConfigsLoadWithinEveryHatRate)
         }
     }
     EXPECT_GE(loaded, 6u);
+}
+
+TEST(ConfigShipped, NoUnknownKeys)
+{
+    const fs::path root = fs::path(JP_GNSS_HAT_SOURCE_DIR) / "config";
+    for (const auto& dir : {root, root / "examples"})
+    {
+        for (const auto& entry : fs::directory_iterator(dir))
+        {
+            if (entry.path().extension() != ".yaml")
+                continue;
+            SCOPED_TRACE(entry.path().string());
+            Config cfg;
+            EXPECT_TRUE(cfg.loadFromYaml(entry.path().string()).empty());
+        }
+    }
 }
 
 
@@ -1091,6 +1109,143 @@ TEST(ConfigNodeId, SaveEmptyNodeIdRemovesTheKey)
         std::istreambuf_iterator<char>());
     EXPECT_EQ(content.find("node_id"), std::string::npos);
     EXPECT_EQ(Config::readNodeId(tmp.path()), "");
+}
+
+// --- unknown keys ---
+
+static std::vector<std::string> sorted(std::vector<std::string> keys)
+{
+    std::ranges::sort(keys);
+    return keys;
+}
+
+TEST(ConfigUnknownKeys, MisspeltKeysAreReportedAndIgnored)
+{
+    TmpFile file(R"(
+measurment_rate_hz: 5
+navigation_filter:
+  min_svs: 5
+timepulse:
+  active: true
+  fixed_pulse:
+    frequncy: 2
+geofencing:
+  geofences:
+    - lat: 52.0
+      lon: 21.0
+      radius: 50.0
+      radus: 10.0
+rtk:
+  mode: rover
+  ntrip:
+    host: h
+    mountpoint: M
+    pasword: p
+)");
+    Config cfg;
+    const auto unknownKeys = cfg.loadFromYaml(file.path());
+
+    EXPECT_EQ(sorted(unknownKeys), sorted({
+        "measurment_rate_hz",
+        "navigation_filter",
+        "timepulse.fixed_pulse.frequncy",
+        "geofencing.geofences[0].radus",
+        "rtk.ntrip.pasword"}));
+    EXPECT_EQ(cfg.gnssConfig().measurementRate_Hz, 1);
+    EXPECT_FALSE(cfg.gnssConfig().navigationFilters.has_value());
+    EXPECT_EQ(cfg.gnssConfig().timepulsePinConfig.fixedPulse.frequency, 1u);
+}
+
+TEST(ConfigUnknownKeys, EveryKeyIsKnown)
+{
+    TmpFile src(R"(
+node_id: rover
+measurement_rate_hz: 5
+publish_standard_topics: true
+frame_id: gnss_link
+save_to_flash: false
+dynamic_model: automotive
+timepulse:
+  active: true
+  fixed_pulse:
+    frequency: 1
+    pulse_width: 0.1
+  pulse_when_no_fix:
+    frequency: 1
+    pulse_width: 0.1
+  polarity: rising
+geofencing:
+  confidence_level: 3
+  pio_pin_polarity: low_means_inside
+  geofences:
+    - lat: 52.0
+      lon: 21.0
+      radius: 50.0
+navigation_filters:
+  min_svs: 4
+  max_svs: 32
+  min_cno_dbhz: 15
+  min_elev_deg: 10
+  n_cno_thrs: 0
+  cno_thrs_dbhz: 0
+  fix_mode: auto
+  pdop_mask_x10: 250
+  tdop_mask_x10: 250
+  p_acc_mask_m: 100
+  t_acc_mask_m: 350
+constellations:
+  gps: true
+  galileo: true
+  beidou: true
+  glonass: true
+  qzss: true
+  sbas: true
+rtk:
+  mode: base
+  base:
+    type: fixed_lla
+    latitude_deg: 52.0
+    longitude_deg: 21.0
+    height_m: 100.0
+    position_accuracy_m: 0.01
+    corrections: full
+  ntrip:
+    host: h
+    port: 2101
+    mountpoint: M
+    username: u
+    password: p
+    gga_interval_s: 10
+)");
+    Config cfg;
+    EXPECT_TRUE(cfg.loadFromYaml(src.path()).empty());
+
+    TmpFile saved("");
+    cfg.saveToYaml(saved.path());
+    Config reloaded;
+    EXPECT_TRUE(reloaded.loadFromYaml(saved.path()).empty());
+}
+
+TEST(ConfigUnknownKeys, RoverMayKeepTheBaseSection)
+{
+    TmpFile base(R"(
+rtk:
+  mode: rover
+  base:
+    type: fixed_ecef
+    x_m: 1.0
+    y_m: 2.0
+    z_m: 3.0
+    min_observation_time_s: 60
+    required_accuracy_m: 2.0
+)");
+    Config cfg;
+    EXPECT_TRUE(cfg.loadFromYaml(base.path()).empty());
+
+    TmpFile scalarBase("rtk:\n  mode: rover\n  base: 5\n");
+    std::vector<std::string> unknownKeys;
+    EXPECT_NO_THROW(unknownKeys = cfg.loadFromYaml(scalarBase.path()));
+    EXPECT_TRUE(unknownKeys.empty());
 }
 
 // --- Topics struct ---
