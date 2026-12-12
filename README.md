@@ -72,8 +72,8 @@ included, and save it to the YAML file. To run the node alone:
 ### 3. Read the data in your node
 
 The container uses the host network, so the node is visible to every ROS 2 machine on the
-LAN with the same `ROS_DOMAIN_ID` (`0` by default; to change it:
-`sudo ROS_DOMAIN_ID=<id> docker compose up -d`).
+LAN with the same `ROS_DOMAIN_ID` (`0` by default; to change it, set it in `docker/.env`
+and run `sudo docker compose up -d`).
 
 Build `jp_gnss_hat_msgs` in your workspace. It needs only ROS 2, no HAT and no gnsshat:
 

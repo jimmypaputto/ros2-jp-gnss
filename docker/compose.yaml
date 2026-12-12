@@ -1,5 +1,5 @@
 # Shared by both services: one image, host network (visible to ROS 2 on the LAN like a
-# native process), domain ID from the host, clean stop on SIGINT.
+# native process), domain ID from .env, clean stop on SIGINT.
 x-common: &common
   build:
     context: ..
